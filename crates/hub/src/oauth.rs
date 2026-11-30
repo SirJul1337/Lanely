@@ -157,7 +157,9 @@ async fn client(h: &Hub, client_id: &str) -> Option<(String, Vec<String>)> {
             return None;
         }
         let uris = doc["redirect_uris"].as_array()?.iter().filter_map(|v| v.as_str().map(String::from)).collect();
-        return Some((doc["client_name"].as_str().unwrap_or(client_id).to_string(), uris));
+        // The document's own name for itself is not used: anyone can host a document that says "Claude".
+        // The address is the one thing that is checked, and it is shown as its site (see `app_label`).
+        return Some((client_id.to_string(), uris));
     }
     h.store.with(|db| db.query_row("SELECT name, redirect_uris FROM oauth_clients WHERE client_id=?", [client_id],
         |r| Ok((r.get::<_, String>(0)?, serde_json::from_str::<Vec<String>>(&r.get::<_, String>(1)?).unwrap_or_default()))).optional())
@@ -200,6 +202,11 @@ fn public_ip(ip: std::net::IpAddr) -> bool {
                 return public_ip(std::net::IpAddr::V4(m));
             }
             let s = v.segments();
+            // an IPv4 address written inside an IPv6 one (::a.b.c.d, NAT64, 6to4) is judged as that IPv4 address
+            let inner = if s[..6] == [0; 6] || (s[0] == 0x64 && s[1] == 0xff9b) { Some((s[6], s[7])) } else if s[0] == 0x2002 { Some((s[1], s[2])) } else { None };
+            if let Some((a, b)) = inner {
+                return public_ip(std::net::IpAddr::V4(std::net::Ipv4Addr::new((a >> 8) as u8, a as u8, (b >> 8) as u8, b as u8)));
+            }
             !(v.is_loopback() || v.is_unspecified() || v.is_multicast() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80)
         }
     }
@@ -255,6 +262,11 @@ pub struct AuthorizeQ {
 
 pub async fn authorize(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Query(q): Query<AuthorizeQ>) -> Response {
     let client_id = q.client_id.unwrap_or_default();
+    // An address as a client id makes the hub fetch it. Not more than a few a minute for one visitor, so the
+    // hub can't be pointed at other sites over and over.
+    if client_id.starts_with("https://") && crate::passkey::bump(format!("fetch:{}", crate::client_ip(&h, &headers, peer)), 60.0) > 12 {
+        return (StatusCode::TOO_MANY_REQUESTS, page("Busy", "<p>Too many sign-ins from here. Try again in a minute.</p>")).into_response();
+    }
     let Some((client_name, uris)) = client(&h, &client_id).await else {
         return (StatusCode::BAD_REQUEST, page("Unknown app", "<p>This app isn't registered with this Lanely hub.</p>")).into_response();
     };
@@ -262,6 +274,7 @@ pub async fn authorize(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, 
     if !uris.contains(&redirect_uri) || !redirect_ok(&redirect_uri) {
         return (StatusCode::BAD_REQUEST, page("Wrong return address", "<p>The app asked to come back to an address it didn't register.</p>")).into_response();
     }
+    let client_name = honest_name(&client_name, &redirect_uri);
     // A request that is wrong is answered here. Nobody is sent on to the app's address before they said yes or no:
     // anyone can register an app, and a link to this hub must not be a way to send people somewhere else.
     let state = q.state.unwrap_or_default();
@@ -348,7 +361,8 @@ fn tidy_code(code: &str) -> String {
 /// Issue the one-time code for a decided request and give the browser the address to return to.
 fn finish(h: &Hub, p: &Pending) -> String {
     match &p.decision {
-        Some((true, who)) => {
+        // the account that said yes must still be there (it may have been deleted since)
+        Some((true, who)) if h.store.with(|db| db.prepare("SELECT 1 FROM accounts WHERE id=?")?.exists([who.account])).unwrap_or(false) => {
             let code = random_token(24);
             let _ = h.store.with(|db| db.execute(
                 "INSERT INTO oauth_codes(hash, account_id, client_id, redirect_uri, challenge, resource, user, expires) VALUES(?,?,?,?,?,?,?,?)",
@@ -395,6 +409,7 @@ pub struct WaitQ {
 /// The not-signed-in page polls this until someone decides on the board.
 pub async fn wait(State(h): S, Path(id): Path<String>, Query(q): Query<WaitQ>) -> Response {
     let mut all = pending().lock().unwrap();
+    all.retain(|_, p| p.created > now() - 900.0);
     let ready = matches!(all.get(&id), Some(p) if p.secret == q.s && p.decision.is_some());
     if ready {
         let p = all.remove(&id).unwrap();
@@ -407,6 +422,34 @@ pub async fn wait(State(h): S, Path(id): Path<String>, Query(q): Query<WaitQ>) -
 /// The board lists requests waiting for a decision (signed-in only).
 /// A readable name for an app. Some apps name themselves by an address with an id in it
 /// (ChatGPT: https://chatgpt.com/oauth/<id>/client.json): show the site instead.
+/// An app that registered itself chose its own name, and anyone can register. A name that borrows a
+/// well-known app's name is only kept when the app really returns to that app's own site, or to this
+/// computer (Claude Code, Cursor). Otherwise the person is told where it goes and what it calls itself.
+fn honest_name(name: &str, redirect_uri: &str) -> String {
+    if name.starts_with("https://") {
+        return name.to_string();
+    }
+    let brands: [(&str, &[&str]); 5] = [("claude", &["claude.ai", "claude.com", "anthropic.com"]), ("anthropic", &["claude.ai", "claude.com", "anthropic.com"]),
+        ("chatgpt", &["chatgpt.com", "openai.com"]), ("openai", &["chatgpt.com", "openai.com"]), ("cursor", &["cursor.com", "cursor.sh"])];
+    // letters only, so "C l a u d e" and "Chat-GPT" are seen too
+    let plain: String = name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    let host = redirect_host(redirect_uri).to_lowercase();
+    let host = host.rsplit_once(':').filter(|(_, p)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())).map(|(h, _)| h.to_string()).unwrap_or(host);
+    // a plain http return address is only ever accepted for this computer itself (see `redirect_ok`)
+    let local = redirect_uri.starts_with("http://");
+    let borrowed = brands.iter().any(|(word, sites)| plain.contains(word)
+        && !local && !sites.iter().any(|s| host == *s || host.ends_with(&format!(".{s}"))));
+    if borrowed || !plain.chars().any(|c| c.is_ascii_alphanumeric()) {
+        return format!("An app at {host} (it calls itself \u{201c}{}\u{201d})", name.trim());
+    }
+    name.to_string()
+}
+
+/// An account is gone: no request that it decided may still be turned into access.
+pub fn forget_account(acct: i64) {
+    pending().lock().unwrap().retain(|_, p| !matches!(&p.decision, Some((_, who)) if who.account == acct));
+}
+
 pub fn app_label(name: &str) -> String {
     let n = name.trim();
     let Some(rest) = n.strip_prefix("https://").or_else(|| n.strip_prefix("http://")) else { return n.to_string() };
@@ -559,6 +602,33 @@ pub fn disconnect_app(h: &Hub, acct: i64, client_id: &str) -> anyhow::Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_borrowed_name_is_shown_for_what_it_is() {
+        // really Claude or ChatGPT: the sign-in returns to their own site
+        assert_eq!(honest_name("Claude", "https://claude.ai/api/mcp/auth_callback"), "Claude");
+        assert_eq!(honest_name("ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect"), "ChatGPT");
+        // a program on this computer
+        assert_eq!(honest_name("Claude Code", "http://localhost:33418/callback"), "Claude Code");
+        assert_eq!(honest_name("My own tool", "https://tools.example.org/cb"), "My own tool");
+        // anyone else calling themselves that
+        for name in ["Claude", "claude", "C l a u d e", "ChatGPT (official)", "Open-AI", "Cursor"] {
+            let shown = honest_name(name, "https://evil.example/cb");
+            assert!(shown.starts_with("An app at evil.example"), "{name} -> {shown}");
+        }
+        assert!(honest_name("Claude", "https://claude.ai.evil.example/cb").starts_with("An app at claude.ai.evil.example"));
+        // an address as a client id is shown as its site, whatever the document calls itself
+        assert_eq!(app_label(&honest_name("https://chatgpt.com/oauth/x/client.json", "https://chatgpt.com/cb")), "ChatGPT");
+    }
+
+    #[test]
+    fn ipv4_inside_ipv6_is_judged_as_ipv4() {
+        for ip in ["::10.0.0.1", "::127.0.0.1", "64:ff9b::a00:1", "64:ff9b::7f00:1", "2002:a00:1::1", "2002:c0a8:101::"] {
+            assert!(!public_ip(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(public_ip("64:ff9b::808:808".parse().unwrap()));
+        assert!(public_ip("2606:4700:4700::1111".parse().unwrap()));
+    }
 
     #[test]
     fn redirects() {

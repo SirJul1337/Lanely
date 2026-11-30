@@ -141,6 +141,37 @@ mod tests {
     }
 
     #[test]
+    fn a_deleted_accounts_number_is_never_given_to_someone_else() {
+        let dir = std::env::temp_dir().join(format!("lanely-ids-{}", rand::random::<u32>()));
+        let mut cfg = HubConfig::default();
+        cfg.hub.accounts = "multi".into();
+        let h = Hub::new(cfg, Store::open_file(&dir.join("t.db")).unwrap()).unwrap();
+        let ann = h.create_account("ann").unwrap();
+        let bo = h.create_account("bo").unwrap();
+        // the newest account goes: without care, SQLite hands its number to the next person
+        h.delete_account(bo).unwrap();
+        let cy = h.create_account("cy").unwrap();
+        assert!(cy > bo && bo > ann, "ann {ann}, bo {bo}, cy {cy}");
+        h.delete_account(cy).unwrap();
+        h.delete_account(ann).unwrap();
+        assert!(h.create_account("di").unwrap() > cy);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sign_up_checks_for_a_free_place_as_it_makes_the_account() {
+        let dir = std::env::temp_dir().join(format!("lanely-cap2-{}", rand::random::<u32>()));
+        let mut cfg = HubConfig::default();
+        cfg.hub.accounts = "multi".into();
+        cfg.hub.signup = "open".into();
+        cfg.hub.max_accounts = 1;
+        let h = Hub::new(cfg, Store::open_file(&dir.join("t.db")).unwrap()).unwrap();
+        assert!(h.signup_account("ann").is_ok());
+        assert!(h.signup_account("bo").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_last_place_closes_sign_up_and_opens_the_list() {
         let dir = std::env::temp_dir().join(format!("lanely-cap-{}", rand::random::<u32>()));
         let mut cfg = HubConfig::default();

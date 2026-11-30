@@ -1,5 +1,5 @@
 # A release: push a version tag (v0.2.0 ...), or publish a release with a new tag on GitHub.
-# It builds lanely for Windows, Linux and macOS, attaches the files to the GitHub release, and
+# It builds lanely for Windows, Linux and macOS (the macOS ones on Linux, with cargo-zigbuild), attaches the files to the GitHub release, and
 # publishes the hub and runner container images. Names match what a hub offers for download:
 # lanely-<os>-<arch>[.exe]. Nothing here runs on ordinary pushes; those only run the tests.
 #
@@ -30,8 +30,6 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc,     name: lanely-windows-x86_64.exe, file: lanely.exe }
           - { os: ubuntu-latest,  target: x86_64-unknown-linux-musl,  name: lanely-linux-x86_64,       file: lanely, zig: true }
           - { os: ubuntu-latest,  target: aarch64-unknown-linux-musl, name: lanely-linux-aarch64,      file: lanely, zig: true }
-          - { os: macos-latest,   target: aarch64-apple-darwin,       name: lanely-macos-aarch64,      file: lanely }
-          - { os: macos-latest,   target: x86_64-apple-darwin,        name: lanely-macos-x86_64,       file: lanely }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,8 +49,29 @@ jobs:
           name: ${{ matrix.name }}
           path: ${{ matrix.name }}
 
+  # macOS is built on Linux too, the way scripts/build-all.ps1 does it: cargo-zigbuild in its own image,
+  # which ships the macOS SDK. No macOS machine is needed (GitHub's were not picking these jobs up).
+  build-macos:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, name: lanely-macos-aarch64 }
+          - { target: x86_64-apple-darwin,  name: lanely-macos-x86_64 }
+    runs-on: ubuntu-latest
+    container: messense/cargo-zigbuild:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo zigbuild --release --locked -p lanely --target ${{ matrix.target }}
+      - run: cp target/${{ matrix.target }}/release/lanely ${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+
   release:
-    needs: build
+    needs: [build, build-macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
@@ -70,7 +89,7 @@ jobs:
   # ghcr.io/<owner>/lanely (the hub, carrying the five programs for Machines > Add a machine) and
   # ghcr.io/<owner>/lanely-runner (a machine in a container), tagged with the version and "latest".
   images:
-    needs: build
+    needs: [build, build-macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:

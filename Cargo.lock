@@ -1160,7 +1160,7 @@ dependencies = [
 
 [[package]]
 name = "lanely"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1179,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "lanely-hub"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1214,7 +1214,7 @@ dependencies = [
 
 [[package]]
 name = "lanely-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "lanely-runner"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",

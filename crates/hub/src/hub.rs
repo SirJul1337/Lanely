@@ -85,6 +85,22 @@ impl std::fmt::Display for UserError {
 }
 impl std::error::Error for UserError {}
 
+/// The longest text one task, message or agent reply may carry, in bytes.
+const MAX_TEXT: usize = 200_000;
+/// How many tasks that aren't done, and how many thoughts, one account may hold.
+const MAX_OPEN_TASKS: i64 = 500;
+const MAX_THOUGHTS: i64 = 5000;
+
+/// `s`, cut to at most `max` bytes at a character boundary.
+fn clip(s: &str, max: usize) -> String {
+    if s.len() <= max {
+        return s.to_string();
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) { end -= 1; }
+    format!("{}\n[cut here: the rest was too long to keep]", &s[..end])
+}
+
 pub fn user_err<T>(msg: impl Into<String>) -> anyhow::Result<T> {
     Err(UserError(msg.into()).into())
 }
@@ -157,7 +173,20 @@ impl Hub {
             return user_err("account name is empty");
         }
         let id = self.store.with(|db| {
-            let id = db.insert("INSERT INTO accounts(name, created) VALUES(?,?)", params![name, now()])?;
+            // A number is never handed out twice. SQLite would give the newest account's number to the next
+            // person once that account is deleted, and anything still pointing at the old number (a sign-in
+            // half way through, a token in a log) would then point at a stranger. PostgreSQL counts on by itself.
+            let id = if db.is_postgres() {
+                db.insert("INSERT INTO accounts(name, created) VALUES(?,?)", params![name, now()])?
+            } else {
+                let last: i64 = db.query_row("SELECT value FROM meta WHERE key='last_account_id'", (), |r| r.get::<_, String>(0))
+                    .ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let top: i64 = db.query_row("SELECT COALESCE(MAX(id), 0) FROM accounts", (), |r| r.get(0))?;
+                let id = last.max(top) + 1;
+                db.execute("INSERT INTO accounts(id, name, created) VALUES(?,?,?)", params![id, name, now()])?;
+                db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('last_account_id', ?)", params![id.to_string()])?;
+                id
+            };
             db.execute("INSERT OR IGNORE INTO backlogs(account_id, name, description, created) VALUES(?, 'inbox', 'Unsorted thoughts', ?)",
                        params![id, now()])?;
             Ok(id)
@@ -165,6 +194,17 @@ impl Hub {
         // the account that takes the last place tells whoever runs the hub
         crate::waitlist::account_created(self);
         Ok(id)
+    }
+
+    /// A new account for someone signing up by themselves: the check for a free place and the new account
+    /// happen as one step, so several people finishing at once can't go past the limit.
+    pub fn signup_account(&self, name: &str) -> anyhow::Result<Acct> {
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.signup_open() {
+            return user_err(crate::waitlist::refusal(self));
+        }
+        self.create_account(name)
     }
 
     pub fn accounts(&self) -> anyhow::Result<Value> {
@@ -255,6 +295,10 @@ impl Hub {
         let mine = format!("{acct}:");
         self.runners.lock().unwrap().retain(|k, _| !k.starts_with(&mine));
         self.pair_codes.lock().unwrap().retain(|_, (_, a)| *a != acct);
+        // and every sign-in or approval that is half way through and still names it
+        crate::oauth::forget_account(acct);
+        crate::passkey::forget_account(acct);
+        crate::social::forget_account(acct);
         tracing::info!("account {acct} deleted by its owner");
         changed(acct, "task");
         Ok(())
@@ -754,8 +798,9 @@ impl Hub {
                 self.store.set_task(task_id, &[("agent", json!(agent)), ("model", json!(model.clone().unwrap_or_default()))])?;
                 ("status", format!("{agent} session started{}", model.as_ref().map(|m| format!(" ({m})")).unwrap_or_default()))
             }
-            AgentEvent::Message { text } => ("agent", text.clone()),
-            AgentEvent::ToolCall { name, summary } => ("tool", format!("{name}: {summary}")),
+            // a machine belongs to whoever paired it: what it sends is kept to a size the hub can hold
+            AgentEvent::Message { text } => ("agent", clip(text, MAX_TEXT)),
+            AgentEvent::ToolCall { name, summary } => ("tool", clip(&format!("{name}: {summary}"), 8000)),
             AgentEvent::ToolResult { .. } => return Ok(()),
             AgentEvent::PlanUpdated { steps } => {
                 self.store.set_task(task_id, &[("plan", serde_json::to_value(steps)?)])?;
@@ -848,6 +893,15 @@ impl Hub {
     pub fn start_task(&self, acct: Acct, by: &By, project: &str, prompt: &str, title: Option<&str>, mode: &str, agent: &str, model: &str, machine: &str,
                       labels: Vec<String>, original_request: &str, subtasks: Vec<String>, thought_id: Option<i64>,
                       create_project: bool) -> anyhow::Result<Value> {
+        // One account must not be able to fill the hub's memory or disk for everyone else.
+        if prompt.len() > MAX_TEXT || original_request.len() > MAX_TEXT || subtasks.len() > 50 || subtasks.iter().any(|s| s.len() > 4000)
+            || labels.len() > 30 || labels.iter().any(|l| l.len() > 200) {
+            return user_err("That task is too long. Keep the text under 200,000 characters and the subtasks under 50.");
+        }
+        let open: i64 = self.store.with(|db| db.query_row("SELECT COUNT(*) FROM tasks WHERE account_id=? AND stage<>'done'", [acct], |r| r.get(0)))?;
+        if open >= MAX_OPEN_TASKS {
+            return user_err(format!("This account has {MAX_OPEN_TASKS} tasks that aren't done. Finish or remove some before starting more."));
+        }
         // A signed start: the task is exactly what the device signed (its text arrives whole, as `body`).
         let signed = match &by.auth {
             Some(a) => {
@@ -987,6 +1041,9 @@ impl Hub {
     }
 
     pub fn message_task(&self, acct: Acct, by: &By, id: i64, text: &str) -> anyhow::Result<Value> {
+        if text.len() > MAX_TEXT {
+            return user_err("That message is too long. Keep it under 200,000 characters.");
+        }
         let t = self.task_or_err(acct, id)?;
         if t["stage"] == "done" {
             return user_err("That task is done. Start a new one.");
@@ -1626,12 +1683,12 @@ impl Hub {
             let tasks = if *stage == "done" {
                 self.tasks(acct, "stage='done' AND lane='' ORDER BY done_at DESC LIMIT 15", &[])?
             } else {
-                self.tasks(acct, "stage=? AND lane='' ORDER BY updated DESC", &[stage])?
+                self.tasks(acct, "stage=? AND lane='' ORDER BY updated DESC LIMIT 300", &[stage])?
             };
             cols.insert(stage.to_string(), json!({"label": label, "tasks": tasks.iter().map(|t| self.task_brief(t)).collect::<Vec<_>>()}));
         }
         // Your own lanes, and cards moved by hand (Backlog or a lane of yours)
-        let moved = self.tasks(acct, "lane<>'' ORDER BY updated DESC", &[])?;
+        let moved = self.tasks(acct, "lane<>'' ORDER BY updated DESC LIMIT 600", &[])?;
         let mut lanes = self.lanes(acct)?;
         for l in lanes.iter_mut() {
             let key = l["key"].as_str().unwrap_or("").to_string();
@@ -1681,6 +1738,13 @@ impl Hub {
     // ================================================================== thoughts
 
     pub fn add_thoughts(&self, acct: Acct, items: &[Value]) -> anyhow::Result<Value> {
+        if items.len() > 200 || items.iter().any(|it| it["text"].as_str().map(|t| t.len()).unwrap_or(0) > 20_000) {
+            return user_err("Too much at once: at most 200 thoughts, each under 20,000 characters.");
+        }
+        let have: i64 = self.store.with(|db| db.query_row("SELECT COUNT(*) FROM thoughts WHERE account_id=?", [acct], |r| r.get(0)))?;
+        if have + items.len() as i64 > MAX_THOUGHTS {
+            return user_err(format!("This account already holds {have} thoughts (the most is {MAX_THOUGHTS}). Remove some first."));
+        }
         let mut saved = vec![];
         for it in items {
             let text = it["text"].as_str().unwrap_or("").trim();

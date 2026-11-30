@@ -340,7 +340,25 @@ fn runner_mark(h: &Hub, name: &str) -> (String, String, String) {
     let own = format!("lanely-{}-{}{}", std::env::consts::OS, std::env::consts::ARCH, std::env::consts::EXE_SUFFIX);
     let p = h.cfg.hub.data_dir.join("downloads").join(name);
     let p = if !p.exists() && name == own { std::env::current_exe().unwrap_or(p) } else { p };
-    let Ok(bytes) = std::fs::read(&p) else { return Default::default() };
+    // Read once per file, not once per request: /api/downloads is open to everyone, and reading tens of
+    // megabytes each time would let a few requests a second stall the hub.
+    type Seen = (u64, std::time::SystemTime, (String, String, String));
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Seen>>> = std::sync::OnceLock::new();
+    let Ok(meta) = std::fs::metadata(&p) else { return Default::default() };
+    let stamp = (meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH));
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some((l, t, mark)) = cache.lock().unwrap().get(name) {
+        if (*l, *t) == stamp {
+            return mark.clone();
+        }
+    }
+    let mark = read_runner_mark(&p);
+    cache.lock().unwrap().insert(name.to_string(), (stamp.0, stamp.1, mark.clone()));
+    mark
+}
+
+fn read_runner_mark(p: &std::path::Path) -> (String, String, String) {
+    let Ok(bytes) = std::fs::read(p) else { return Default::default() };
     let key = b"LANELY_RUNNER_CODE=";
     let mut i = 0;
     while let Some(off) = bytes[i..].windows(key.len()).position(|w| w == key) {
@@ -678,7 +696,9 @@ fn app_may(method: &Method, path: &str) -> bool {
         ["tasks"] | ["tasks", _, _] | ["approvals", _] | ["thoughts"] | ["deploy"] | ["prefs"] => true,
         ["lanes"] | ["lanes", _] | ["lanes", _, "delete"] | ["labels"] => true,
         ["machines", _, "defaults"] | ["machines", _, "limits"] => true,
-        ["push", _] => true,
+        // a token may ask whether notifications are on, but not add a device that gets them: that would
+        // outlive the token, and the owner couldn't see it
+        ["push", "status"] | ["push", "key"] => true,
         _ => false,
     }
 }
@@ -892,9 +912,12 @@ pub(crate) fn client_ip(h: &Hub, headers: &HeaderMap, peer: SocketAddr) -> Strin
     if !h.cfg.auth.trusted_proxies.iter().any(|p| p == &ip) {
         return ip;
     }
+    // X-Forwarded-For comes first: a proxy writes (or adds to) it itself. Cloudflare's header is only
+    // believed when there is no X-Forwarded-For at all, because a proxy such as Caddy passes a
+    // CF-Connecting-IP that the visitor wrote straight through.
     let cf = headers.get("cf-connecting-ip").and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string());
     let xff = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|s| s.rsplit(',').next().map(|x| x.trim().to_string()));
-    return cf.or(xff).filter(|s| s.parse::<std::net::IpAddr>().is_ok()).unwrap_or(ip);
+    return xff.or(cf).filter(|s| s.parse::<std::net::IpAddr>().is_ok()).unwrap_or(ip);
 }
 
 #[allow(dead_code)]
@@ -990,12 +1013,13 @@ async fn api_pair(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, heade
     // Pairing codes are short enough to type, so wrong ones are counted: 10 from one address locks it
     // out for 10 minutes, and 200 on the whole hub pauses pairing (someone is guessing from many addresses).
     let who = format!("pair:{}", client_ip(&h, &headers, peer));
-    if h.locked(&who, 10) {
+    if h.locked(&who, 10) || h.locked("pair:everyone", 200) {
         return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": "Too many wrong pairing codes. Wait ten minutes, then make a new code under Machines."}))).into_response();
     }
     let r = h.pair(b["code"].as_str().unwrap_or(""), b["name"].as_str().unwrap_or(""));
     if matches!(&r, Err(e) if e.to_string().starts_with("pairing code is wrong")) {
         h.note_failure(&who);
+        h.note_failure("pair:everyone");
     }
     wrap(r)
 }
@@ -1110,7 +1134,8 @@ async fn api_mcp(State(h): S, Extension(w): W, Json(payload): Json<Value>) -> Re
 // ====================================================================== runner gateway
 
 async fn runner_ws(State(h): S, ws: WebSocketUpgrade) -> Response {
-    ws.on_upgrade(move |sock| runner_session(h, sock))
+    // a machine's frame is a few kilobytes; a diff for review is the big one
+    ws.max_message_size(8 << 20).max_frame_size(8 << 20).on_upgrade(move |sock| runner_session(h, sock))
 }
 
 async fn runner_session(h: Arc<Hub>, sock: WebSocket) {
@@ -1170,4 +1195,34 @@ async fn runner_session(h: Arc<Hub>, sock: WebSocket) {
 
 fn text(m: &Msg, seq: u64) -> Message {
     Message::Text(serde_json::to_string(&Envelope::new(seq, m.clone())).unwrap().into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_visitor_cant_choose_their_own_address() {
+        let dir = std::env::temp_dir().join(format!("lanely-ip-{}", rand::random::<u32>()));
+        let mut cfg = config::HubConfig::default();
+        cfg.auth.trusted_proxies = vec!["172.30.74.2".into()];
+        let h = Hub::new(cfg, store::Store::open_file(&dir.join("t.db")).unwrap()).unwrap();
+        let proxy: SocketAddr = "172.30.74.2:5555".parse().unwrap();
+        let stranger: SocketAddr = "203.0.113.9:5555".parse().unwrap();
+        let mut hd = HeaderMap::new();
+        // the proxy wrote X-Forwarded-For; the visitor added a Cloudflare header of their own
+        hd.insert("x-forwarded-for", "198.51.100.7".parse().unwrap());
+        hd.insert("cf-connecting-ip", "1.2.3.4".parse().unwrap());
+        assert_eq!(client_ip(&h, &hd, proxy), "198.51.100.7");
+        // a visitor's own X-Forwarded-For entry comes before the proxy's, and the proxy's is the one used
+        hd.insert("x-forwarded-for", "1.2.3.4, 198.51.100.7".parse().unwrap());
+        assert_eq!(client_ip(&h, &hd, proxy), "198.51.100.7");
+        // someone who isn't the proxy is never believed
+        assert_eq!(client_ip(&h, &hd, stranger), "203.0.113.9");
+        // behind cloudflared alone (no X-Forwarded-For), Cloudflare's header still names the visitor
+        let mut cf = HeaderMap::new();
+        cf.insert("cf-connecting-ip", "198.51.100.8".parse().unwrap());
+        assert_eq!(client_ip(&h, &cf, proxy), "198.51.100.8");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

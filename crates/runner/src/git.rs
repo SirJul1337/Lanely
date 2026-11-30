@@ -5,12 +5,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const BOT: [&str; 4] = ["-c", "user.name=lanely", "-c", "user.email=lanely@localhost"];
+const SAFE: [&str; 6] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "protocol.ext.allow=never"];
 
 const DEFAULT_GITIGNORE: &str = "# added by lanely when this folder became a git repo\nnode_modules/\n.venv/\n__pycache__/\n\
 target/\ndist/\nbuild/\n.next/\n*.log\n.env\n.env.*\n!.env.example\n*.pem\n*.key\n.task-scratch/\n";
 
 pub fn git(cwd: &Path, args: &[&str]) -> anyhow::Result<String> {
     let mut c = Command::new("git");
+    // The runner runs git with everything the agent was not given (its full environment). A task can write
+    // into its repository, so nothing the repository can point git at is run here: no hooks, no file watcher.
+    c.args(SAFE);
     if !has_identity(cwd) {
         c.args(BOT);
     }

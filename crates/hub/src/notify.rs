@@ -208,7 +208,7 @@ impl Notifier {
             .header("Authorization", self.vapid_header(endpoint).map_err(|e| fail(e.to_string()))?)
             .header("Content-Encoding", "aes128gcm").header("Content-Type", "application/octet-stream")
             .header("TTL", "86400").header("Urgency", "normal")
-            .body(body).send().await.map_err(|e| fail(e.to_string()))?;
+            .body(body).send().await.map_err(|e| fail(e.without_url().to_string()))?;
         match r.status().as_u16() {
             200..=299 => Ok(()),
             404 | 410 => Err(PushErr::Gone),

@@ -222,7 +222,12 @@ paths   = ["src/**", "Dockerfile"]           # optional: run it only when these 
 - Hard blocks that nobody can approve: paying, creating billable cloud resources, other AI CLIs,
   `git push`, reading secrets, driving a browser.
 - Everything else is allowed or asked about. Approvals come to the board or to your AI app.
-- `max_usd_per_turn` (5) and `max_usd_per_day` (25).
+- `max_usd_per_turn` (5) and `max_usd_per_day` (25). Claude Code stops a turn at the cap; Codex and
+  Gemini don't report what they spend, so the caps don't count them.
+- The rules read each command before it runs. They are not a sandbox: for work you don't trust, run
+  the runner in a container ([examples/docker/runner](examples/docker/runner)) or as its own user.
+- Without signing, a machine trusts its hub, which sends the task text and the command to run on
+  accept. With [signing](docs/SIGNING.md) it only acts on what one of your own devices signed.
 - The runner strips credential-like environment variables from agents.
 
 **Models:** each machine reports its agents and their models. Click a model on **Machines** to make it

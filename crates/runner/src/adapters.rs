@@ -98,12 +98,14 @@ fn tool_summary(name: &str, input: &Value) -> String {
 /// money), and the markers of an outer Claude Code session (a runner started from a Claude Code
 /// terminal would otherwise make every Claude task refuse to start as a "nested session").
 pub fn scrubbed_env_keys() -> Vec<String> {
-    let secret = regex::Regex::new(r"(?i)(KEY|TOKEN|SECRET|PASSW|CREDENTIAL|_PAT$|COOKIE|SESSION|PRIVATE|AUTH|CLIENT_ID|ACCOUNT_ID|ACCESS_AUD|WEBHOOK|DSN|CONN(ECTION)?_?STR)").unwrap();
+    let secret = regex::Regex::new(r"(?i)(KEY|TOKEN|SECRET|PASSW|PASSPHRASE|_PWD$|CREDENTIAL|_PAT$|COOKIE|SESSION|PRIVATE|AUTH|CLIENT_ID|ACCOUNT_ID|ACCESS_AUD|WEBHOOK|DSN|CONN(ECTION)?_?STR)").unwrap();
+    // an address with a password in it (DATABASE_URL=postgres://user:pass@host/db)
+    let with_login = regex::Regex::new(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]*:[^/\s@]+@").unwrap();
     // Started from inside a Claude Code session: drop all of its CLAUDE* settings and its API routing.
     let nested = std::env::var_os("CLAUDECODE").is_some();
     std::env::vars()
+        .filter(|(k, v)| secret.is_match(k) || with_login.is_match(v) || (nested && (k.starts_with("CLAUDE") || k == "ANTHROPIC_BASE_URL")))
         .map(|(k, _)| k)
-        .filter(|k| secret.is_match(k) || (nested && (k.starts_with("CLAUDE") || k == "ANTHROPIC_BASE_URL")))
         .collect()
 }
 
@@ -161,7 +163,15 @@ async fn claude(r: TurnRequest, sink: Sink) -> TurnResult {
     }
     let mut args: Vec<String> = vec!["-p".into(), "--output-format".into(), "stream-json".into(), "--verbose".into(),
         "--settings".into(), r.hook_settings.display().to_string(), "--strict-mcp-config".into(),
+        // Only the user's own settings and the file above: a project's checked-in .claude/settings.json could
+        // add its own hooks or switch this one off, and the repository is not the machine's owner.
+        "--setting-sources".into(), "user".into(),
         "--disallowedTools".into(), "AskUserQuestion".into()];
+    // The spend cap for this turn (max_usd_per_turn, or what is left of the day): Claude stops itself there.
+    if let Some(cap) = r.max_usd.filter(|c| *c > 0.0) {
+        args.push("--max-budget-usd".into());
+        args.push(format!("{cap:.2}"));
+    }
     // A real .exe takes a multi-line argument fine; a .cmd shim would mangle it, so then the rules
     // go in front of the prompt instead.
     let rules = contract(&r);
