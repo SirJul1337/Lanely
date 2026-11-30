@@ -1,4 +1,4 @@
-# A release: push a version tag (v0.2.0 ...), or publish a release with a new tag on GitHub.
+# A release: write its notes in docs/releases/<tag>.md, then push a version tag (v0.2.0 ...).
 # It builds lanely for Windows, Linux and macOS (the macOS ones on Linux, with cargo-zigbuild), attaches the files to the GitHub release, and
 # publishes the hub and runner container images. Names match what a hub offers for download:
 # lanely-<os>-<arch>[.exe]. Nothing here runs on ordinary pushes; those only run the tests.
@@ -75,16 +75,30 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
       - run: sha256sum lanely-* > SHA256SUMS
+      # The notes are written by hand, in docs/releases/<tag>.md. GitHub's generated list ("made their
+      # first contribution") says nothing a person installing Lanely wants to know.
+      - id: notes
+        run: |
+          echo "name=Lanely ${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          if [ -f "src/docs/releases/${GITHUB_REF_NAME}.md" ]; then
+            cp "src/docs/releases/${GITHUB_REF_NAME}.md" NOTES.md
+          else
+            echo "Lanely ${GITHUB_REF_NAME#v}. See the [README](https://github.com/${GITHUB_REPOSITORY}#readme)." > NOTES.md
+          fi
       - uses: softprops/action-gh-release@v2
         with:
+          name: ${{ steps.notes.outputs.name }}
+          body_path: NOTES.md
           files: |
             lanely-*
             SHA256SUMS
-          generate_release_notes: true
 
   # ghcr.io/<owner>/lanely (the hub, carrying the five programs for Machines > Add a machine) and
   # ghcr.io/<owner>/lanely-runner (a machine in a container), tagged with the version and "latest".
