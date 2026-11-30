@@ -156,12 +156,15 @@ impl Hub {
         if name.is_empty() {
             return user_err("account name is empty");
         }
-        self.store.with(|db| {
+        let id = self.store.with(|db| {
             let id = db.insert("INSERT INTO accounts(name, created) VALUES(?,?)", params![name, now()])?;
             db.execute("INSERT OR IGNORE INTO backlogs(account_id, name, description, created) VALUES(?, 'inbox', 'Unsorted thoughts', ?)",
                        params![id, now()])?;
             Ok(id)
-        })
+        })?;
+        // the account that takes the last place tells whoever runs the hub
+        crate::waitlist::account_created(self);
+        Ok(id)
     }
 
     pub fn accounts(&self) -> anyhow::Result<Value> {
@@ -177,7 +180,7 @@ impl Hub {
 
     /// Can people make their own accounts here?
     pub fn signup_open(&self) -> bool {
-        self.cfg.hub.accounts == "multi" && self.cfg.hub.signup == "open"
+        self.cfg.hub.accounts == "multi" && self.cfg.hub.signup == "open" && !crate::waitlist::full(self)
     }
 
     /// A signed-in browser or phone for an account. Returns the session secret for the cookie.
@@ -242,7 +245,7 @@ impl Hub {
             tx.execute("DELETE FROM outbox WHERE machine LIKE ?", [format!("{acct}:%")])?;
             for t in ["tasks", "thoughts", "backlogs", "machines", "lanes", "task_labels", "tokens", "devices", "claim_codes",
                       "passkeys", "identities", "oauth_codes", "oauth_tokens", "push_subs", "chat_dests",
-                      "signers", "trust_log", "content_keys", "key_wraps"] {
+                      "signers", "trust_log", "content_keys", "key_wraps", "totp", "totp_codes"] {
                 tx.execute(&format!("DELETE FROM {t} WHERE account_id=?"), [acct])?;
             }
             tx.execute("DELETE FROM accounts WHERE id=?", [acct])?;
@@ -347,17 +350,36 @@ impl Hub {
 
     /// A runner exchanges a one-time pairing code for its machine token (in the code's account).
     pub fn pair(&self, code: &str, name: &str) -> anyhow::Result<Value> {
+        self.pair_inner(code, name, false)
+    }
+
+    /// The hub's own computer setting its runner up again (`lanely up` after its key was lost): done on
+    /// that computer by whoever runs the hub, so it may take the machine's place.
+    pub fn pair_again(&self, code: &str, name: &str) -> anyhow::Result<Value> {
+        self.pair_inner(code, name, true)
+    }
+
+    fn pair_inner(&self, code: &str, name: &str, replace: bool) -> anyhow::Result<Value> {
         let code = code.trim().to_ascii_uppercase();
-        let acct = {
-            let mut codes = self.pair_codes.lock().unwrap();
-            match codes.remove(&code) {
-                Some((exp, acct)) if exp > now() => acct,
-                _ => return user_err("pairing code is wrong or expired (codes last 10 minutes and work once)"),
-            }
+        let wrong = || user_err("pairing code is wrong or expired (codes last 10 minutes and work once)");
+        let acct = match self.pair_codes.lock().unwrap().get(&code) {
+            Some((exp, acct)) if *exp > now() => *acct,
+            _ => return wrong(),
         };
         let name = clean_name(name);
         if name.is_empty() {
             return user_err("machine name is empty");
+        }
+        // A code never replaces a machine the account already has: whoever holds one could otherwise take a
+        // machine's name, cut the real one off and get its tasks. The code stays good for another name.
+        let taken: bool = self.store.with(|db| db.query_row("SELECT COUNT(*) FROM machines WHERE account_id=? AND name=? AND revoked=0",
+            params![acct, name], |r| r.get::<_, i64>(0)))? > 0;
+        if taken && !replace {
+            return user_err(format!("This board already has a machine called {name}. Give this one another name with --name <name>,                                      or remove the old one under Machines first if this is that machine set up again."));
+        }
+        // the code is used up now (once), and only by whoever got this far first
+        if self.pair_codes.lock().unwrap().remove(&code).is_none() {
+            return wrong();
         }
         let token = format!("thr_{}", random_token(32));
         self.store.with(|db| {
@@ -1762,6 +1784,27 @@ pub fn tail(s: &str, n: usize) -> String {
 #[cfg(test)]
 mod account_tests {
     use super::*;
+
+    #[test]
+    fn a_pairing_code_never_replaces_a_machine() {
+        let dir = std::env::temp_dir().join(format!("lanely-pair-{}", rand::random::<u32>()));
+        let h = Hub::new(HubConfig::default(), Store::open_file(&dir.join("t.db")).unwrap()).unwrap();
+        let first = h.pair(&h.new_pair_code(OWNER), "dell").unwrap();
+        let hash = |h: &Hub| h.store.with(|db| db.query_row("SELECT token_hash FROM machines WHERE name='dell'", (), |r| r.get::<_, String>(0))).unwrap();
+        let before = hash(&h);
+        assert_eq!(before, sha256_hex(first["token"].as_str().unwrap()));
+        // a second code, used with the same name: refused, the machine keeps its key, the code still works for another name
+        let code = h.new_pair_code(OWNER);
+        let e = h.pair(&code, "Dell").unwrap_err().to_string();
+        assert!(e.contains("already has a machine called dell"), "{e}");
+        assert_eq!(hash(&h), before);
+        assert!(h.pair(&code, "dell-2").is_ok());
+        assert!(h.pair(&code, "dell-3").is_err(), "a code works once");
+        // removed first, the name is free again
+        h.remove_machine(OWNER, "dell").unwrap();
+        assert!(h.pair(&h.new_pair_code(OWNER), "dell").is_ok());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     fn count(h: &Hub, table: &str, acct: Acct) -> i64 {
         let col = if table == "accounts" { "id" } else { "account_id" };

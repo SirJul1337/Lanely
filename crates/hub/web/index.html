@@ -169,6 +169,14 @@ textarea { min-height: 84px; resize: vertical; }
 .pair .dl { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
 .btn-dl { display: inline-block; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
 .btn-dl small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.os-pick, .arch-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
+.os-pick button { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 104px; padding: 14px 16px 10px; font-weight: 600; }
+.os-pick svg { width: 30px; height: 30px; fill: currentColor; stroke: none; }
+.os-pick button.on, .arch-pick button.on { border-color: var(--blue, #2F6BC9); box-shadow: inset 0 0 0 1px var(--blue, #2F6BC9); }
+.pair .cmd { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+.pair .cmd code { flex: 1; margin: 0; }
+.pair label.check { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; cursor: pointer; }
+.pair label.check input { width: auto; flex: none; margin: 0; }
 .os-cmd { margin-top: 8px; } .os-cmd small { color: var(--muted); } .pair.steps .os-cmd code { display: block; margin-top: 4px; }
 .btn-social { display: block; text-align: center; padding: 9px 13px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
 .toolbar .btn-social { display: inline-block; }

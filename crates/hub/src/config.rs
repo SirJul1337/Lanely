@@ -8,6 +8,20 @@ use std::path::{Path, PathBuf};
 pub struct HubConfig {
     pub hub: HubSection,
     pub auth: AuthSection,
+    pub mail: MailSection,
+}
+
+/// Mail to whoever runs the hub (today: when the last place is taken). Empty: nothing is sent.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct MailSection {
+    /// The mail server, with its sign-in: `smtps://user:password@smtp.example.com:465`, or
+    /// `smtp://user:password@smtp.example.com:587?tls=required`. Keep it out of the file with LANELY_SMTP_URL.
+    pub smtp_url: String,
+    /// The sender's address (default: the same as `to`).
+    pub from: String,
+    /// Where the hub's mails go.
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -29,6 +43,13 @@ pub struct HubSection {
     /// multi only. `open`: anyone who can open the hub can make an account. `invite`: only accounts
     /// made with `lanely hub account create` (sign-in link from `account signin`).
     pub signup: String,
+    /// multi with open sign-up only. How many accounts people may make; when they are taken, sign-up
+    /// closes, `[mail] to` gets a mail and the sign-in page offers a waiting list. 0: no limit.
+    pub max_accounts: u32,
+    /// A GitHub repository whose latest release carries the `lanely-<os>-<arch>` files
+    /// (https://github.com/owner/repo). Set: the board's download buttons go there. Empty: the hub
+    /// hands out the builds it has itself.
+    pub releases: String,
     /// A product or welcome page shown at `/` to people who aren't signed in (its Sign in button
     /// goes to `/signin`). Without it, `/` is the board's sign-in screen.
     pub home: Option<PathBuf>,
@@ -89,7 +110,7 @@ impl AuthSection {
 
 impl Default for HubConfig {
     fn default() -> Self {
-        Self { hub: HubSection::default(), auth: AuthSection::default() }
+        Self { hub: HubSection::default(), auth: AuthSection::default(), mail: MailSection::default() }
     }
 }
 
@@ -103,6 +124,8 @@ impl Default for HubSection {
             name: "Lanely".into(),
             accounts: "single".into(),
             signup: "open".into(),
+            max_accounts: 0,
+            releases: String::new(),
             home: None,
             operator: String::new(),
             trust_local: None,
@@ -148,6 +171,13 @@ impl HubConfig {
         if let Some(v) = env("LANELY_DATABASE_URL") { cfg.hub.database = v; }
         if let Some(v) = env("LANELY_HOME") { cfg.hub.home = Some(v.into()); }
         if let Some(v) = env("LANELY_OPERATOR") { cfg.hub.operator = v; }
+        if let Some(v) = env("LANELY_MAX_ACCOUNTS") {
+            cfg.hub.max_accounts = v.trim().parse().map_err(|_| anyhow::anyhow!("LANELY_MAX_ACCOUNTS must be a number (got {v})"))?;
+        }
+        if let Some(v) = env("LANELY_RELEASES") { cfg.hub.releases = v.trim_end_matches('/').to_string(); }
+        if let Some(v) = env("LANELY_SMTP_URL") { cfg.mail.smtp_url = v; }
+        if let Some(v) = env("LANELY_MAIL_FROM") { cfg.mail.from = v; }
+        if let Some(v) = env("LANELY_MAIL_TO") { cfg.mail.to = v; }
         // "172.30.0.2, ::1": the addresses of the proxies in front of the hub (a reverse proxy in another container)
         if let Some(v) = env("LANELY_TRUSTED_PROXIES") {
             cfg.auth.trusted_proxies = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();

@@ -308,10 +308,12 @@ pub async fn authorize(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, 
          if(j.redirect)location.href=j.redirect;}},2000)</script>", short = p.short, s = p.secret)))
 }
 
-/// Consent pages must never be shown inside another site's frame (clickjacking).
+/// Consent pages must never be shown inside another site's frame (clickjacking). The referrer stays
+/// inside the hub (`same-origin`), not `no-referrer`: with that the browser sends "Origin: null" with the
+/// Allow / Deny form, and `decide` refuses it as not coming from this page.
 fn no_frame(page: Html<String>) -> Response {
     ([(header::X_FRAME_OPTIONS, "DENY"), (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'"),
-      (header::CACHE_CONTROL, "no-store"), (header::REFERRER_POLICY, "no-referrer")], page).into_response()
+      (header::CACHE_CONTROL, "no-store"), (header::REFERRER_POLICY, "same-origin")], page).into_response()
 }
 
 /// The site an app's sign-in returns to (`claude.ai`, or `this computer` for a local app).

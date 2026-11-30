@@ -151,6 +151,8 @@ impl Store {
         db.execute_batch(crate::passkey::SCHEMA)?;
         db.execute_batch(crate::social::SCHEMA)?;
         db.execute_batch(crate::signing::SCHEMA)?;
+        db.execute_batch(crate::waitlist::SCHEMA)?;
+        db.execute_batch(crate::totp::SCHEMA)?;
         // columns added after the first version (PostgreSQL: ADD COLUMN IF NOT EXISTS; SQLite: the error just means it's there)
         let added = ["ALTER TABLE tasks ADD COLUMN model TEXT NOT NULL DEFAULT ''",
                      "ALTER TABLE tasks ADD COLUMN want_model TEXT NOT NULL DEFAULT ''",

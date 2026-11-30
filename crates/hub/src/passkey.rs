@@ -110,7 +110,7 @@ pub fn register_start(h: &Hub, site: Site, attach_to: Option<Acct>, name: &str, 
         Some(a) => (Some(a), h.account_name(a)),
         None => {
             if !h.signup_open() {
-                return user_err("This hub doesn't take new accounts. Ask whoever runs it for a sign-in link.");
+                return user_err(crate::waitlist::refusal(h));
             }
             if name.is_empty() {
                 return user_err("Type a name for your account.");
@@ -212,6 +212,8 @@ fn verify(alg: i64, spki: &[u8], msg: &[u8], sig: &[u8]) -> anyhow::Result<()> {
 pub struct Done {
     pub account: Acct,
     pub session: Option<String>,
+    /// Two-step sign-in is on: no session yet, a ticket for the code page instead.
+    pub code: Option<String>,
 }
 
 /// Finish making a passkey. `cred` is the browser's PublicKeyCredential, base64url-encoded:
@@ -237,7 +239,7 @@ pub fn register_finish(h: &Hub, id: &str, cred: &Value, device: &str, ip: &str) 
         Some(a) => a,
         None => {
             if !h.signup_open() {
-                return user_err("This hub doesn't take new accounts.");
+                return user_err(crate::waitlist::refusal(h));
             }
             bump(format!("signup:{ip}"), 3600.0);
             h.create_account(&name)?
@@ -249,7 +251,7 @@ pub fn register_finish(h: &Hub, id: &str, cred: &Value, device: &str, ip: &str) 
         params![account, B64.encode(&raw_id), spki, alg, label, now()]))
         .or_else(|_| user_err("This passkey is already registered."))?;
     let session = if new_account { Some(h.new_session(account, &label)?) } else { None };
-    Ok(Done { account, session })
+    Ok(Done { account, session, code: None })
 }
 
 /// Start a sign-in. Discoverable credentials: the browser offers the passkeys it has for this site.
@@ -292,7 +294,10 @@ pub fn login_finish(h: &Hub, id: &str, cred: &Value, device: &str, ip: &str) -> 
         }
         h.store.with(|db| db.execute("UPDATE passkeys SET sign_count=?, last_used=? WHERE id=?", params![counter as i64, now(), pk_id]))?;
         let label = if device.is_empty() { "Passkey".to_string() } else { device.chars().take(60).collect() };
-        Ok(Done { account, session: Some(h.new_session(account, &label)?) })
+        Ok(match crate::totp::enter(h, account, &label)? {
+            crate::totp::Entry::Session(s) => Done { account, session: Some(s), code: None },
+            crate::totp::Entry::Code(t) => Done { account, session: None, code: Some(t) },
+        })
     })();
     if r.is_err() {
         bump(lock, 600.0);

@@ -261,7 +261,7 @@ async function showSignIn() {
   $("#main").innerHTML = `<section id="signin" class="signin">
     <h2>${multi ? `Sign in to ${esc(info.name || "Lanely")}` : "Sign in to this board"}</h2>
     ${(info.providers || []).length ? `<div class="si-block">${info.providers.map((p) => `<a class="btn-social" href="/auth/${esc(p.id)}/start">Continue with ${esc(p.label)}</a>`).join("")}
-      <p class="spec">${info.signup ? "New here? This makes your account." : "For accounts that already exist on this hub."}</p></div>` : ""}
+      <p class="spec">${info.signup ? "New here? This makes your account." : info.waitlist ? "For accounts that already exist. New here? Join the waiting list below." : "For accounts that already exist on this hub."}</p></div>` : ""}
     ${pk ? `<div class="si-block"><button class="primary" id="pklogin">Sign in with a passkey</button>
       <p class="spec">Face ID, a fingerprint, Windows Hello or a security key. No password.</p></div>` : ""}
     ${pk && info.signup ? `<form class="si-block" id="pksignup" autocomplete="off">
@@ -270,6 +270,12 @@ async function showSignIn() {
       <button type="submit">Create account with a passkey</button>
       <p class="spec">Then pair your own machines from Machines. Nobody else on this hub sees your work.</p></form>` : ""}
     ${!pk ? `<p class="spec">Passkeys need HTTPS (or localhost). Use a QR code instead.</p>` : ""}
+    ${info.waitlist ? `<form class="si-block" id="waitform" autocomplete="on">
+      <h3>Every place is taken</h3>
+      <p class="spec">${esc(info.name || "Lanely")} has room for ${esc(String(info.max_accounts))} accounts for now, and they are all in use. Leave your email address and you'll hear when there is a place for you.</p>
+      <label>Your email address<input id="waitmail" type="email" required maxlength="254" placeholder="you@example.com" autocomplete="email"></label>
+      <button type="submit">Join the waiting list</button>
+      <p class="spec" id="waitmsg" role="status"></p></form>` : ""}
     <p id="sierr" class="si-err" role="alert"></p>
     <details><summary>Use a QR code from a signed-in device</summary>
       <p class="spec">${multi ? "On a phone or PC that's signed in" : "Scan the code that <code>lanely up</code> shows on your PC, or on a signed-in device"}: Machines, Signed-in devices, Add a device.</p></details>
@@ -277,7 +283,14 @@ async function showSignIn() {
       <div class="reply"><input id="tok" placeholder="th_..." autocomplete="off"><button id="tokgo">Use token</button></div>
       <p class="spec">Made on the hub's computer: <code>lanely hub token create my-laptop</code></p></details></section>`;
   const fail = (e) => { $("#sierr").textContent = pkError(e); };
-  const done = () => { signedOut = false; location.hash = "#/"; location.reload(); };
+  // with two-step sign-in on, the hub asks for the code on a page of its own
+  const done = (r) => { if (r && r.twofactor) { location.href = r.twofactor; return; } signedOut = false; location.hash = "#/"; location.reload(); };
+  if ($("#waitform")) $("#waitform").onsubmit = (ev) => {
+    ev.preventDefault();
+    post("/api/waitlist", { email: $("#waitmail").value.trim() }).then(
+      () => { $("#waitform").querySelector("button").disabled = true; $("#waitmsg").textContent = "You're on the list. You'll get a mail when there is a place."; },
+      (e) => { $("#waitmsg").textContent = e.message || String(e); });
+  };
   if ($("#pklogin")) $("#pklogin").onclick = () => passkeyLogin().then(done, fail);
   if ($("#pksignup")) $("#pksignup").onsubmit = (ev) => { ev.preventDefault(); passkeyRegister($("#pkname").value.trim(), false).then(done, fail); };
   $("#tokgo").onclick = () => { try { localStorage.setItem("lanely_token", $("#tok").value.trim()); } catch {} location.reload(); };
@@ -846,25 +859,50 @@ async function viewMachines() {
     const r = await api("/api/machines/pair-code", {});
     holdUntil = Date.now() + 10 * 60 * 1000;
     const dl = await fetch("/api/downloads").then((x) => x.json()).catch(() => []);
-    const ua = navigator.userAgent, mine = /Windows/.test(ua) ? "windows" : /Mac OS/.test(ua) ? "macos" : /Linux/.test(ua) ? "linux" : "";
-    dl.sort((a, b) => (b.os === mine) - (a.os === mine));
-    const run = (d) => d.os === "windows" ? `.\\${d.file} join ${r.hub} ${r.code}`
-      : d.os === "macos" ? `xattr -d com.apple.quarantine ${d.file}; chmod +x ${d.file} && ./${d.file} join ${r.hub} ${r.code}`
-      : `chmod +x ${d.file} && ./${d.file} join ${r.hub} ${r.code}`;
+    const ua = navigator.userAgent;
+    // pick the system first; then its download and the one command to run
+    const OSES = [["windows", "Windows", "windows"], ["macos", "macOS", "apple"], ["linux", "Linux", "linux"]];
+    const CHIP = { "macos-aarch64": "Apple silicon (M1 and newer)", "macos-x86_64": "Intel Mac", "linux-x86_64": "Intel or AMD", "linux-aarch64": "ARM (Raspberry Pi and others)", "windows-x86_64": "64-bit" };
+    let os = /Windows/.test(ua) ? "windows" : /Mac OS/.test(ua) ? "macos" : /Linux/.test(ua) ? "linux" : "windows";
+    let arch = "", auto = true;
     const mb = (n) => `${Math.round(n / 1048576)} MB`;
-    $("#paircode").innerHTML = `<div class="pair steps">
-      <p>Pairing code <span class="code">${esc(r.code)}</span> works once, for 10 minutes.</p>
-      <ol>
-        <li><b>Get Lanely on that machine.</b>
-          ${dl.length ? `<div class="dl">${dl.map((d) => `<a class="btn-dl" href="${esc(d.url)}" download>${esc(d.label)} <small>${mb(d.size)}</small></a>`).join("")}</div>
-            <p class="spec">One file, nothing to install. No build for that machine here? Ask whoever runs this hub.</p>`
-          : `<p class="spec">This hub has no downloads. Ask whoever runs it for the <code>lanely</code> program.</p>`}</li>
-        <li><b>In a terminal, in the folder with the file, run:</b>
-          ${dl.length ? [...new Map(dl.map((d) => [d.os, d])).values()].map((d) => `<div class="os-cmd"><small>${esc(d.label.split(",")[0])}${d.os !== "windows" ? " (use your file's name)" : ""}</small><code>${esc(run(d))}</code></div>`).join("")
-            : `<code>${esc(`lanely join ${r.hub} ${r.code}`)}</code>`}
-          <p class="spec">It uses your projects folder (Development, dev, code or projects in your home folder); add <code>--projects &lt;folder&gt;</code> to pick another.</p></li>
-        <li><b>Keep that window open.</b> The machine shows up here when it connects, with the AI tools it has.</li>
-      </ol></div>`;
+    const run = (d) => {
+      const tail = `join ${r.hub} ${r.code}${auto ? " --startup" : ""}`;
+      return d.os === "windows" ? `cd ~\\Downloads; .\\${d.file} ${tail}`
+        : d.os === "macos" ? `cd ~/Downloads && xattr -d com.apple.quarantine ${d.file}; chmod +x ${d.file} && ./${d.file} ${tail}`
+        : `cd ~/Downloads && chmod +x ${d.file} && ./${d.file} ${tail}`;
+    };
+    const draw = () => {
+      const usual = os === "macos" ? "aarch64" : "x86_64";
+      const mine = dl.filter((d) => d.os === os).sort((a, b) => (b.arch === usual) - (a.arch === usual));
+      const d = mine.find((x) => x.arch === arch) || mine.find((x) => x.arch === usual) || mine[0];
+      const label = OSES.find((o) => o[0] === os)[1];
+      $("#paircode").innerHTML = `<div class="pair steps">
+        <p>Pairing code <span class="code">${esc(r.code)}</span> works once, for 10 minutes.</p>
+        <ol>
+          <li><b>Which system does that machine run?</b>
+            <div class="os-pick" role="group" aria-label="System">${OSES.map(([k, t, b]) => `<button type="button" data-os="${k}" class="${k === os ? "on" : ""}" aria-pressed="${k === os}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${BRAND[b]}"/></svg>${t}</button>`).join("")}</div></li>
+          ${d ? `<li><b>Download Lanely for ${label}.</b>
+            ${mine.length > 1 ? `<div class="arch-pick" role="group" aria-label="Processor">${mine.map((x) => `<button type="button" data-arch="${esc(x.arch)}" class="${x === d ? "on" : ""}" aria-pressed="${x === d}">${esc(CHIP[x.target] || x.arch)}</button>`).join("")}</div>` : ""}
+            <div class="dl"><a class="btn-dl primary" href="${esc(d.get || d.url)}" ${d.from_github ? `target="_blank" rel="noopener"` : "download"}>Download for ${label} <small>${d.from_github ? "latest release on GitHub" : mb(d.size)}</small></a></div>
+            <p class="spec">One file, nothing to install: <code>${esc(d.file)}</code>.</p></li>
+          <li><b>Run this on that machine</b>, in ${os === "windows" ? "PowerShell" : "a terminal"}:
+            <div class="cmd"><code id="paircmd">${esc(run(d))}</code><button type="button" id="copycmd">Copy</button></div>
+            <label class="check"><input type="checkbox" id="autostart" ${auto ? "checked" : ""}> Keep it running in the background, and start it again when I sign in to that computer</label>
+            <p class="spec">${auto ? "Lanely moves itself to its own folder and runs without a window, so you can close the terminal and delete the download. Turn it off later with <code>lanely startup off</code>."
+              : "It runs in that window: keep it open. Start it again later with the same file and <code>runner</code>."}
+              Saved the file somewhere else than Downloads? Change the first part. It uses your projects folder (Development, dev, code or projects in your home folder); add <code>--projects &lt;folder&gt;</code> to pick another.</p></li>
+          <li><b>The machine shows up here</b> when it connects, with the AI tools it has.</li>`
+          : `<li><p class="spec">This hub has no Lanely for ${label}. Ask whoever runs it for the <code>lanely</code> program, then run <code>${esc(`lanely join ${r.hub} ${r.code}${auto ? " --startup" : ""}`)}</code> on that machine.</p></li>`}
+        </ol></div>`;
+      $("#paircode").querySelectorAll("[data-os]").forEach((b) => (b.onclick = () => { os = b.dataset.os; arch = ""; draw(); }));
+      $("#paircode").querySelectorAll("[data-arch]").forEach((b) => (b.onclick = () => { arch = b.dataset.arch; draw(); }));
+      if ($("#autostart")) $("#autostart").onchange = (ev) => { auto = ev.target.checked; draw(); };
+      if ($("#copycmd")) $("#copycmd").onclick = () => navigator.clipboard.writeText($("#paircmd").textContent)
+        .then(() => { $("#copycmd").textContent = "Copied"; }, () => { $("#copycmd").textContent = "Select and copy it"; });
+    };
+    draw();
   };
 }
 
@@ -1098,6 +1136,42 @@ async function viewSettings() {
         if (!confirm("Unlink this account? It won't sign you in any more.")) return;
         await api(`/api/identities/${b.dataset.unlink}/unlink`, {}); refresh();
       }));
+    }
+    // Two-step sign-in: a code from an authenticator app on top of a passkey, GitHub or Google.
+    const two = await api("/api/totp").catch(() => null);
+    if (two) {
+      const tbox = document.createElement("section");
+      tbox.dataset.cat = "account";
+      tbox.innerHTML = `<h3>Two-step sign-in</h3>` + (two.enabled
+        ? `<p class="spec" style="margin:0 0 10px;max-width:640px"><b>On.</b> Signing in with a passkey, GitHub or Google also asks for a code from your authenticator app. ${two.recovery_left} recovery code${two.recovery_left === 1 ? "" : "s"} left.</p>
+           <div class="reply" style="max-width:420px"><input id="twocode" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from the app"><button class="danger" id="twooff">Turn off</button></div>`
+        : `<p class="spec" style="margin:0 0 10px;max-width:640px">Off. Turn it on and signing in with a passkey, GitHub or Google also asks for a six-digit code from an authenticator app on your phone (Google Authenticator, 1Password, Authy and others).</p>
+           <div class="toolbar"><button id="twoon">Set up two-step sign-in</button></div>`)
+        + `<div id="twobody"></div><p id="twomsg" class="spec" role="alert"></p>`;
+      S.append(tbox);
+      const say = (e) => { $("#twomsg").textContent = e.message || String(e); };
+      if ($("#twooff")) $("#twooff").onclick = () => api("/api/totp/off", { code: $("#twocode").value.trim() }).then(() => refresh(), say);
+      if ($("#twoon")) $("#twoon").onclick = async () => {
+        const r = await api("/api/totp/setup", {}).catch(say);
+        if (!r) return;
+        holdUntil = Date.now() + 10 * 60 * 1000;   // don't redraw the page under the QR code
+        $("#twoon").hidden = true;
+        $("#twobody").innerHTML = `<div class="pair" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div style="background:#fff;padding:6px;border-radius:3px;width:180px">${r.svg}</div>
+          <div style="max-width:340px">1. Scan this with your authenticator app, or type the key into it:<code style="display:block;overflow-wrap:anywhere;margin:6px 0">${esc(r.secret)}</code>
+            2. Type the six digits the app shows:
+            <div class="reply"><input id="twofirst" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"><button class="primary" id="twoconfirm">Turn on</button></div></div></div>`;
+        const svg = $("#twobody svg"); if (svg) { svg.setAttribute("width", "168"); svg.setAttribute("height", "168"); }
+        $("#twoconfirm").onclick = async () => {
+          const c = await api("/api/totp/confirm", { code: $("#twofirst").value.trim() }).catch(say);
+          if (!c) return;
+          $("#twomsg").textContent = "";
+          $("#twobody").innerHTML = `<p><b>Two-step sign-in is on.</b> Save these recovery codes somewhere safe. Each one signs you in once if you lose the app, and they are not shown again.</p>
+            <pre style="font-size:15px;line-height:1.7;max-width:420px">${c.recovery.map(esc).join("\n")}</pre>
+            <div class="toolbar"><button id="twodone">I saved them</button></div>`;
+          $("#twodone").onclick = () => { holdUntil = 0; refresh(); };
+        };
+      };
     }
     // Deleting the account: the hub's own page asks "are you sure?" and does it. Not for the hub's own account.
     if (me.account !== 1) {

@@ -15,6 +15,14 @@ services:
       LANELY_PUBLIC_URL: https://${LANELY_DOMAIN:?Put LANELY_DOMAIN in .env}
       LANELY_OPERATOR: ${LANELY_OPERATOR:-}
       LANELY_SIGNUP: ${LANELY_SIGNUP:-invite}
+      # With LANELY_SIGNUP=open: how many accounts people may make (0: no limit), and the mail that says
+      # when they are taken.
+      LANELY_MAX_ACCOUNTS: ${LANELY_MAX_ACCOUNTS:-0}
+      LANELY_SMTP_URL: ${LANELY_SMTP_URL:-}
+      LANELY_MAIL_FROM: ${LANELY_MAIL_FROM:-}
+      LANELY_MAIL_TO: ${LANELY_MAIL_TO:-}
+      # Optional: send the board's download buttons to a GitHub repository's latest release.
+      LANELY_RELEASES: ${LANELY_RELEASES:-}
       # Caddy's address below: the hub believes it, and nobody else, about who the visitor is.
       LANELY_TRUSTED_PROXIES: 172.30.74.2
       # Optional: "Continue with GitHub / Google" (callbacks: https://<domain>/auth/github/callback and .../auth/google/callback).

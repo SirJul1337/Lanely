@@ -324,7 +324,7 @@ pub async fn up(a: UpArgs) -> anyhow::Result<()> {
     let token_path = lanely_runner::config::token_path(&dir);
     if !token_path.exists() {
         let code = hub.new_pair_code(lanely_hub::hub::OWNER);
-        let paired = hub.pair(&code, &setup.name)?;
+        let paired = hub.pair_again(&code, &setup.name)?;
         lanely_runner::config::write_private(&token_path, paired["token"].as_str().unwrap_or(""))?;
     }
     let mut rc = RunnerConfig::load(Some(&runner_path)).unwrap_or_default();

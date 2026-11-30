@@ -1,4 +1,5 @@
 //! lanely: one binary for the hub, the runner and the Claude Code hook.
+mod startup;
 mod up;
 
 use clap::{Parser, Subcommand};
@@ -78,6 +79,18 @@ enum Cmd {
         /// runner.toml to write and use (default: the OS config dir).
         #[arg(long)]
         config: Option<PathBuf>,
+        /// Run in the background and start again whenever you sign in to this computer: no window to keep open.
+        #[arg(long)]
+        startup: bool,
+    },
+    /// Start this machine's runner by itself when you sign in, in the background: on, off or status.
+    Startup {
+        /// on | off | status
+        #[arg(default_value = "status")]
+        action: String,
+        /// runner.toml to start it with (default: the OS config dir).
+        #[arg(long)]
+        config: Option<PathBuf>,
     },
     /// Used by Claude Code's PreToolUse hook; not for direct use.
     Hook,
@@ -94,6 +107,12 @@ enum HubAction {
     Account {
         #[command(subcommand)]
         action: AccountAction,
+    },
+    /// The waiting list of a hub whose places are taken (`max_accounts`): who left their email address.
+    /// `--remove <email>` takes one off.
+    Waitlist {
+        #[arg(long)]
+        remove: Option<String>,
     },
 }
 
@@ -195,6 +214,20 @@ fn main() {
                         }
                         Ok(())
                     }
+                    Some(HubAction::Waitlist { remove }) => {
+                        let (max, hub) = (cfg.hub.max_accounts, lanely_hub::build(cfg)?);
+                        if let Some(email) = remove {
+                            println!("{}", if lanely_hub::waitlist::remove(&hub, &email)? { "Removed." } else { "Not on the list." });
+                            return Ok(());
+                        }
+                        let list = lanely_hub::waitlist::list(&hub)?;
+                        println!("{} of {} places taken, {} waiting.", lanely_hub::waitlist::people(&hub),
+                                 if max == 0 { "unlimited".to_string() } else { max.to_string() }, list.len());
+                        for (email, _) in list {
+                            println!("  {email}");
+                        }
+                        Ok(())
+                    }
                     Some(HubAction::Token { action: TokenAction::Create { name, account } }) => {
                         let store = lanely_hub::store::Store::open(&cfg)?;
                         let t = lanely_hub::auth::create_token(&store, account, &name)?;
@@ -243,10 +276,31 @@ fn main() {
                 }
                 None => lanely_runner::run(config).await,
             },
-            Cmd::Join { hub, code, name, projects, config } => {
+            Cmd::Startup { action, config } => {
+                match action.as_str() {
+                    "on" => {
+                        lanely_runner::config::RunnerConfig::load(config.as_deref())?; // paired first
+                        println!("{}", startup::on(config.as_deref())?);
+                    }
+                    "off" => println!("{}", startup::off()?),
+                    "status" => println!("{}", startup::status()),
+                    a => anyhow::bail!("lanely startup takes on, off or status (got {a})"),
+                }
+                Ok(())
+            }
+            Cmd::Join { hub, code, name, projects, config, startup } => {
                 let projects = projects.unwrap_or_else(up::guess_projects_root);
                 println!("Projects folder: {}", projects.display());
                 lanely_runner::pair(&hub, &code, name, Some(projects), vec![], config.as_deref()).await?;
+                if startup {
+                    match startup::on(config.as_deref()) {
+                        Ok(msg) => {
+                            println!("Joined {hub}. This machine now shows up on your board.\n{msg}\nYou can close this window.");
+                            return Ok(());
+                        }
+                        Err(e) => println!("Couldn't set Lanely up to start by itself: {e:#}\nIt runs in this window instead."),
+                    }
+                }
                 println!("Joined {hub}. This machine now shows up on your board. Keep this window open (Ctrl+C stops it);");
                 let me = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
                     .unwrap_or_else(|| "lanely".into());

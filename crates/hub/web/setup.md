@@ -63,11 +63,15 @@ The code works once and for 10 minutes. If it has expired, ask for a new one.
 ### A4. Join
 
 ```
-lanely join {HUB} ABCD-EFGH --name <a short name for this computer> --projects <the projects folder>
+lanely join {HUB} ABCD-EFGH --startup --name <a short name for this computer> --projects <the projects folder>
 ```
 
-It pairs, then keeps running; that running program is the runner. Run it in the background or in
-its own terminal, not in a way that blocks you. The name may use letters, numbers, `-` and `_`.
+With `--startup` it pairs, copies itself to its own folder, starts the runner in the background with
+no window and returns; the runner starts again whenever the person signs in to the computer
+(Windows: an entry under Run; macOS: a LaunchAgent; Linux: a systemd user service). `lanely startup
+status` shows it, `lanely startup off` undoes it. Without `--startup` the command pairs and keeps
+running in the terminal: run it in the background or in its own terminal, not in a way that blocks
+you. The name may use letters, numbers, `-` and `_`.
 Without `--name` it uses the computer's name; without `--projects` it looks for `~/Development`,
 `~/dev`, `~/code`, `~/projects`, `~/src` or `~/repos`.
 

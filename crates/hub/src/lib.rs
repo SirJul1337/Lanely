@@ -12,6 +12,8 @@ pub mod passkey;
 pub mod signing;
 pub mod social;
 pub mod store;
+pub mod totp;
+pub mod waitlist;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Extension, Path, Query, Request, State};
@@ -153,6 +155,8 @@ pub fn router(hub: Arc<Hub>) -> Router {
             wrap(oauth::disconnect_app(&h, w.account, &c)) }))
         .route("/api/identities", get(|State(h): S, Extension(w): W| async move { wrap(social::list(&h, w.account)) }))
         .route("/api/identities/{provider}/unlink", post(|State(h): S, Extension(w): W, Path(p): Path<String>| async move { wrap(social::unlink(&h, w.account, &p)) }))
+        .route("/api/totp", get(|State(h): S, Extension(w): W| async move { wrap(totp::status(&h, w.account)) }))
+        .route("/api/totp/{action}", post(api_totp))
         .route("/api/passkeys", get(|State(h): S, Extension(w): W| async move { wrap(passkey::list(&h.store, w.account)) }))
         .route("/api/passkeys/{id}/remove", post(|State(h): S, Extension(w): W, Path(id): Path<i64>| async move { wrap(passkey::remove(&h.store, w.account, id)) }))
         .route("/api/devices/{id}/revoke", post(|State(h): S, Extension(w): W, Path(id): Path<i64>| async move { wrap(h.revoke_device(w.account, id)) }))
@@ -176,6 +180,8 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .route("/sitemap.xml", get(sitemap))
         .route("/privacy", get(|State(h): S| async move { privacy(&h) }))
         .route("/account/delete", get(account_delete_page).post(account_delete))
+        .route("/signin/code", get(signin_code_page).post(signin_code))
+        .route("/api/waitlist", post(api_waitlist))
         // Pictures and video for the home page: files in the `media` folder next to it.
         .route("/media/{file}", get(home_media))
         // Setup written for AI assistants, with this hub's own address filled in.
@@ -207,6 +213,7 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .route("/api/hub", get(|State(h): S, headers: HeaderMap| async move { Json(json!({"name": h.cfg.hub.name, "accounts": h.cfg.hub.accounts,
             "url": base_url(&h, &headers),
             "signup": h.signup_open(), "auth": h.auth.mode(),
+            "waitlist": waitlist::taking_names(&h), "max_accounts": h.cfg.hub.max_accounts,
             "providers": h.cfg.auth.providers().iter().map(|(n, _)| json!({"id": n, "label": social::label(n)})).collect::<Vec<_>>()})) }))
         .route("/api/passkey/register/start", post(pk_register_start))
         .route("/api/passkey/register/finish", post(pk_register_finish))
@@ -320,6 +327,10 @@ fn downloads(h: &Hub) -> Vec<Value> {
         json!({"file": n, "os": os, "arch": arch, "target": format!("{os}-{arch}"), "label": format!("{label}, {chip}"), "size": size,
                // the build in the link: a cache in front of the hub (Cloudflare) keeps a file for hours by its URL
                "url": format!("/download/{n}?v={build}"), "build": build, "sha256": sha,
+               // what a person clicks: the latest release on GitHub when the hub names one, else this hub's own file
+               "get": if h.cfg.hub.releases.is_empty() { format!("/download/{n}?v={build}") }
+                      else { format!("{}/releases/latest/download/{n}", h.cfg.hub.releases.trim_end_matches('/')) },
+               "from_github": !h.cfg.hub.releases.is_empty(),
                "runner_code": code, "runner_built": built, "runner_version": ver})
     }).collect()
 }
@@ -478,6 +489,8 @@ ul { margin:0 0 14px; padding-left:20px; max-width:64ch; } li { margin-bottom:6p
 .btn.deny { background:var(--deny); border-color:var(--deny); color:#fff; }
 @media (prefers-color-scheme: dark) { .btn.deny { color:#11161C; } }
 .small { font-size:.92rem; color:var(--muted); }
+input.code { font:inherit; font-size:1.3rem; letter-spacing:.12em; width:15ch; padding:8px 12px; border-radius:4px; border:1px solid var(--line); background:var(--surface); color:var(--ink); margin:4px 8px 0 0; }
+.err { color:var(--deny); font-weight:600; }
 "#;
 
 fn site_page(h: &Hub, title: &str, body: &str) -> Html<String> {
@@ -501,6 +514,8 @@ fn privacy(h: &Hub) -> Response {
 <div><dt>Your work</dt><dd>Your tasks with their progress, messages, approvals and changes, and the ideas you save.</dd></div>
 <div><dt>Notifications</dt><dd>If you turn them on: your browser's push address. If you add a Discord channel or a Telegram chat: the webhook address or bot token needed to post there.</dd></div>
 <div><dt>Connected AI apps</dt><dd>Which apps you allowed, and their sign-in tokens.</dd></div>
+<div><dt>Two-step sign-in</dt><dd>If you turn it on: the secret your authenticator app shares with the hub, and your recovery codes in a form that can't be read back.</dd></div>
+<div><dt>Waiting list</dt><dd>If every place is taken and you join the list: your email address, until you are invited or ask to be taken off.</dd></div>
 </dl>
 <h2>What stays on your machines</h2>
 <p>Your code. The agents run on your own computers and work in your own folders. The hub gets what a task says, how it is going and the changes it made, so the board can show them.</p>
@@ -519,6 +534,61 @@ fn privacy(h: &Hub) -> Response {
         .replace("{name}", &esc_html(&h.cfg.hub.name)).replace("{who}", &who)
         .replace("{contact}", &if named { format!("<h2>Questions</h2><p>Ask {who}.</p>") } else { String::new() });
     site_page(h, "Privacy", &body).into_response()
+}
+
+/// Two-step sign-in, the second step: the page that asks for the code from the authenticator app.
+#[derive(serde::Deserialize)]
+struct CodeQ {
+    t: Option<String>,
+    code: Option<String>,
+}
+
+fn code_page(h: &Hub, ticket: &str, error: &str) -> Response {
+    let ticket: String = ticket.chars().filter(|c| c.is_ascii_alphanumeric()).take(80).collect();
+    let body = if totp::waiting(&ticket) {
+        format!("<h1>Enter your code</h1><p class=lead>Two-step sign-in is on for this account. Type the six digits your authenticator app shows for {name}.</p>\
+            {err}<form method=post action=/signin/code><input type=hidden name=t value=\"{ticket}\">\
+            <input class=code name=code inputmode=numeric autocomplete=one-time-code autofocus required maxlength=12 aria-label=\"Code\">\
+            <button class=btn>Sign in</button></form>\
+            <p class=small>Lost the app? Type one of your recovery codes instead. Each works once.</p>",
+            name = esc_html(&h.cfg.hub.name), err = if error.is_empty() { String::new() } else { format!("<p class=err role=alert>{}</p>", esc_html(error)) })
+    } else {
+        "<h1>This sign-in took too long</h1><p>Start again from the sign-in page.</p><p><a class=btn href=/signin>Sign in</a></p>".to_string()
+    };
+    // (the default Referrer-Policy stays: with no-referrer the browser sends "Origin: null" with the form, and the POST is refused)
+    ([(header::CACHE_CONTROL, "no-store")], site_page(h, "Enter your code", &body)).into_response()
+}
+
+async fn signin_code_page(State(h): S, Query(q): Query<CodeQ>) -> Response {
+    code_page(&h, q.t.as_deref().unwrap_or(""), "")
+}
+
+async fn signin_code(State(h): S, headers: HeaderMap, axum::extract::Form(q): axum::extract::Form<CodeQ>) -> Response {
+    if !oauth::same_origin(&h, &headers) {
+        return (StatusCode::FORBIDDEN, site_page(&h, "Enter your code", "<h1>Not from this page</h1><p><a href=/signin>Start again</a>.</p>")).into_response();
+    }
+    let ticket = q.t.unwrap_or_default();
+    match totp::redeem(&h, &ticket, q.code.as_deref().unwrap_or("")) {
+        Ok(session) => (StatusCode::SEE_OTHER, [(header::SET_COOKIE, session_cookie(&h, &headers, &session)), (header::LOCATION, "/".to_string())]).into_response(),
+        Err(e) => code_page(&h, &ticket, &e.to_string()),
+    }
+}
+
+/// Two-step sign-in in Settings: set it up, confirm it with a first code, turn it off. For a person on
+/// the board only (see `app_may`).
+async fn api_totp(State(h): S, Extension(w): W, Path(action): Path<String>, Json(b): Json<Value>) -> Response {
+    let code = b["code"].as_str().unwrap_or("");
+    wrap(match action.as_str() {
+        "setup" => totp::setup(&h, w.account),
+        "confirm" => totp::confirm(&h, w.account, code),
+        "off" => totp::disable(&h, w.account, code),
+        _ => Err(UserError(format!("unknown action {action}")).into()),
+    })
+}
+
+/// The waiting list of a hub whose places are taken: anyone may leave an email address.
+async fn api_waitlist(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(b): Json<Value>) -> Response {
+    wrap(waitlist::join(&h, b["email"].as_str().unwrap_or(""), &client_ip(&h, &headers, peer)))
 }
 
 /// A person signed in with a browser (never a script or an AI app), or the page that says why not.
@@ -600,7 +670,8 @@ fn app_may(method: &Method, path: &str) -> bool {
     }
     if method == Method::GET {
         return !(path.starts_with("/api/devices") || path.starts_with("/api/passkeys") || path.starts_with("/api/identities")
-            || path.starts_with("/api/oauth") || path.starts_with("/api/omarchy/connections") || path.starts_with("/api/chat"));
+            || path.starts_with("/api/oauth") || path.starts_with("/api/omarchy/connections") || path.starts_with("/api/chat")
+            || path.starts_with("/api/totp"));
     }
     let seg: Vec<&str> = path.trim_start_matches("/api/").split('/').collect();
     match seg.as_slice() {
@@ -791,7 +862,11 @@ async fn social_callback(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAddr>
                              cookie_state.as_deref(), &device_name(&headers), &client_ip(&h, &headers, peer)).await;
     match r {
         Ok(d) => {
-            let mut res = (StatusCode::SEE_OTHER, [(header::LOCATION, if d.session.is_some() { "/" } else { "/#/machines" }.to_string())]).into_response();
+            let to = match &d.code {
+                Some(t) => format!("/signin/code?t={t}"),
+                None => if d.session.is_some() { "/" } else { "/#/machines" }.to_string(),
+            };
+            let mut res = (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response();
             res.headers_mut().append(header::SET_COOKIE, clear.parse().unwrap());
             if let Some(s) = d.session {
                 res.headers_mut().append(header::SET_COOKIE, session_cookie(&h, &headers, &s).parse().unwrap());
@@ -852,6 +927,7 @@ async fn pk_register_start(State(h): S, ConnectInfo(peer): ConnectInfo<SocketAdd
 
 fn signed_in(h: &Hub, headers: &HeaderMap, r: anyhow::Result<passkey::Done>) -> Response {
     match r {
+        Ok(passkey::Done { code: Some(t), .. }) => Json(json!({"ok": true, "twofactor": format!("/signin/code?t={t}")})).into_response(),
         Ok(d) => {
             let body = Json(json!({"ok": true, "account": d.account, "accountName": h.account_name(d.account)}));
             match d.session {

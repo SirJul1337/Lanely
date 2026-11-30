@@ -105,6 +105,8 @@ pub struct Done {
     pub account: Acct,
     /// A new session for this browser (None when a signed-in person only linked a provider).
     pub session: Option<String>,
+    /// Two-step sign-in is on: no session yet, a ticket for the code page instead.
+    pub code: Option<String>,
 }
 
 /// The provider sent the person back: check state, swap the code for a token, read who they are,
@@ -149,19 +151,22 @@ pub async fn callback(h: &Hub, name: &str, base: &str, code: &str, state: &str, 
         (Some(acct), None) => {
             h.store.with(|db| db.execute("INSERT INTO identities(provider, subject, account_id, name, created) VALUES(?,?,?,?,?)",
                                          params![name, subject, acct, display, now()]))?;
-            Ok(Done { account: acct, session: None })
+            Ok(Done { account: acct, session: None, code: None })
         }
-        (Some(acct), Some(a)) if a == acct => Ok(Done { account: acct, session: None }),
+        (Some(acct), Some(a)) if a == acct => Ok(Done { account: acct, session: None, code: None }),
         (Some(_), Some(_)) => Err(err(&format!("That {} account already signs in to another Lanely account here.", label(name)))),
         // Known person: sign in.
         (None, Some(acct)) => {
             h.store.with(|db| db.execute("UPDATE identities SET last_used=? WHERE provider=? AND subject=?", params![now(), name, subject]))?;
-            Ok(Done { account: acct, session: Some(h.new_session(acct, &label_dev)?) })
+            Ok(match crate::totp::enter(h, acct, &label_dev)? {
+                crate::totp::Entry::Session(s) => Done { account: acct, session: Some(s), code: None },
+                crate::totp::Entry::Code(t) => Done { account: acct, session: None, code: Some(t) },
+            })
         }
         // New person: make an account, if this hub takes new ones.
         (None, None) => {
             if !h.signup_open() {
-                return Err(err("This hub doesn't take new accounts. Ask whoever runs it to invite you."));
+                return Err(err(crate::waitlist::refusal(h)));
             }
             if crate::passkey::count(&format!("signup:{ip}")) >= 5 {
                 return Err(err("Too many new accounts from this address. Try again in an hour."));
@@ -170,7 +175,7 @@ pub async fn callback(h: &Hub, name: &str, base: &str, code: &str, state: &str, 
             let acct = h.create_account(&display)?;
             h.store.with(|db| db.execute("INSERT INTO identities(provider, subject, account_id, name, created, last_used) VALUES(?,?,?,?,?,?)",
                                          params![name, subject, acct, display, now(), now()]))?;
-            Ok(Done { account: acct, session: Some(h.new_session(acct, &label_dev)?) })
+            Ok(Done { account: acct, session: Some(h.new_session(acct, &label_dev)?), code: None })
         }
     }
 }

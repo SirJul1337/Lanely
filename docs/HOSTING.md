@@ -33,6 +33,9 @@ The image starts with these settings; change them with `-e`:
 | `LANELY_PUBLIC_URL` | (required) | The https address people open. |
 | `LANELY_ACCOUNTS` | `multi` | Several people, each with their own board and machines. |
 | `LANELY_SIGNUP` | `invite` | `open` lets anyone who opens the hub make an account. |
+| `LANELY_MAX_ACCOUNTS` | `0` | With open sign-up: how many accounts people may make. When they are taken, sign-up closes and the sign-in page offers a waiting list (`lanely hub waitlist` shows it). `0`: no limit. |
+| `LANELY_RELEASES` | | A GitHub repository (`https://github.com/owner/repo`): the board's download buttons then go to its latest release instead of the builds in the image. |
+| `LANELY_SMTP_URL`, `LANELY_MAIL_FROM`, `LANELY_MAIL_TO` | | Mail to you when the last place is taken, e.g. `smtps://user:password@smtp.example.com:465`. |
 | `LANELY_TRUST_LOCAL` | `false` | Requests from inside the container are not the owner. Leave it off on a hosted hub. |
 | `LANELY_HOME` | `/app/site/index.html` | The page shown at `/` to people who aren't signed in. |
 | `LANELY_GITHUB_ID`, `LANELY_GITHUB_SECRET` | | "Continue with GitHub" (callback `<public url>/auth/github/callback`). |
@@ -53,7 +56,7 @@ renews the certificate, so the server needs nothing but Docker. Point the domain
 record at the server and open ports 80 and 443 first.
 
 ```
-git clone https://github.com/SirJul1337/Lanely.git lanely && cd lanely/examples/docker/hub
+git clone <this repository> lanely && cd lanely/examples/docker/hub
 cp .env.example .env                    # put your domain in it
 docker compose up -d --build
 docker compose exec hub lanely hub account create "Jane"     # prints a one-time sign-in link
