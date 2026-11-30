@@ -4,7 +4,7 @@
   "name": "Lanely",
   "version": "0.1.0",
   "author": "Lanely",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "description": "Your Lanely board in the Omarchy bar: what needs you, what's running, what's ready for review, and your machines. Approve or deny from the panel.",
   "kinds": ["bar-widget"],
   "entryPoints": {
