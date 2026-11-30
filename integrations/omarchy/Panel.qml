@@ -167,6 +167,36 @@ Panel {
   onOpenedChanged: if (opened) refresh()
   Timer { interval: 10000; running: root.opened; repeat: true; onTriggered: root.nowMs = Date.now() }
 
+  // The lanes of the Lanely mark: three lines that meet where the lamp sits. Drawn on a 64-unit grid,
+  // the same as the logo (crates/hub/web/icons/logo.svg), at twice the size and scaled down so it stays sharp.
+  component Lanes: Item {
+    id: lanes
+    property color ink: "white"
+    Canvas {
+      id: drawing
+      width: lanes.width * 2; height: lanes.height * 2
+      scale: 0.5
+      transformOrigin: Item.TopLeft
+      property color ink: lanes.ink
+      onInkChanged: requestPaint()
+      onWidthChanged: requestPaint()
+      onHeightChanged: requestPaint()
+      onPaint: {
+        var c = getContext("2d")
+        var k = width / 64
+        c.reset()
+        c.lineWidth = Math.max(3, 5 * k)
+        c.lineCap = "round"
+        c.strokeStyle = ink
+        c.beginPath()
+        c.moveTo(10 * k, 14 * k); c.bezierCurveTo(28 * k, 14 * k, 30 * k, 32 * k, 46 * k, 32 * k)
+        c.moveTo(10 * k, 32 * k); c.lineTo(46 * k, 32 * k)
+        c.moveTo(10 * k, 50 * k); c.bezierCurveTo(28 * k, 50 * k, 30 * k, 32 * k, 46 * k, 32 * k)
+        c.stroke()
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ bar lamp
 
   BarIconButton {
@@ -184,20 +214,18 @@ Panel {
         x: (parent.width - width) / 2
         y: (parent.height - height) / 2
         readonly property color ink: root.error !== "" ? root.dim : root.foreground
-        Rectangle { x: mark.s * 0.06; y: mark.s * 0.2;  width: mark.s * 0.62; height: Math.max(2, mark.s * 0.12); radius: height / 2; color: mark.ink }
-        Rectangle { x: mark.s * 0.06; y: mark.s * 0.44; width: mark.s * 0.62; height: Math.max(2, mark.s * 0.12); radius: height / 2; color: mark.ink }
-        Rectangle { x: mark.s * 0.06; y: mark.s * 0.68; width: mark.s * 0.38; height: Math.max(2, mark.s * 0.12); radius: height / 2; color: mark.ink }
+        Lanes { anchors.fill: parent; ink: mark.ink }
         Rectangle {
           visible: root.needsYou.length > 0 && root.error === ""
-          readonly property real d: mark.s * 0.58
+          readonly property real d: mark.s * 0.56
           width: d; height: d; radius: d / 2
-          x: mark.s * 0.74 - d / 2; y: mark.s * 0.74 - d / 2
+          x: mark.s * 0.75 - d / 2; y: mark.s * 0.5 - d / 2
           color: Qt.rgba(root.amber.r, root.amber.g, root.amber.b, 0.22)
         }
         Rectangle {
-          readonly property real d: Math.round(mark.s * 0.34)
+          readonly property real d: Math.round(mark.s * 0.32)
           width: d; height: d; radius: d / 2
-          x: mark.s * 0.74 - d / 2; y: mark.s * 0.74 - d / 2
+          x: mark.s * 0.75 - d / 2; y: mark.s * 0.5 - d / 2
           color: root.error !== "" || (root.needsYou.length === 0 && root.running.length === 0) ? "transparent" : root.lampColor
           border.width: Math.max(1.5, d * 0.2)
           border.color: root.lampColor
@@ -272,13 +300,11 @@ Panel {
                 id: hmark
                 readonly property real s: Math.round(Style.font.display * 0.9)
                 width: s; height: s
-                Rectangle { x: 0; y: hmark.s * 0.16; width: hmark.s * 0.64; height: Math.max(2, hmark.s * 0.12); radius: height / 2; color: root.foreground }
-                Rectangle { x: 0; y: hmark.s * 0.42; width: hmark.s * 0.64; height: Math.max(2, hmark.s * 0.12); radius: height / 2; color: root.foreground }
-                Rectangle { x: 0; y: hmark.s * 0.68; width: hmark.s * 0.4;  height: Math.max(2, hmark.s * 0.12); radius: height / 2; color: root.foreground }
+                Lanes { anchors.fill: parent; ink: root.foreground }
                 Rectangle {
-                  readonly property real d: Math.round(hmark.s * 0.34)
+                  readonly property real d: Math.round(hmark.s * 0.32)
                   width: d; height: d; radius: d / 2
-                  x: hmark.s * 0.78 - d / 2; y: hmark.s * 0.74 - d / 2
+                  x: hmark.s * 0.75 - d / 2; y: hmark.s * 0.5 - d / 2
                   color: root.lampColor === root.dim ? "transparent" : root.lampColor
                   border.width: Math.max(2, d * 0.2)
                   border.color: root.lampColor
