@@ -1,0 +1,11 @@
+# The runner on the same PC as the hub ("main"). It lives in the OS config folder (%APPDATA%\\lanely,
+# ~/.config/lanely, ~/Library/Application Support/lanely); `lanely runner pair` writes the first
+# version, then edit it.
+hub = "http://127.0.0.1:7420"
+name = "main"
+projects_root = "~/Development"
+labels = ["windows"]
+max_parallel = 4
+default_agent = "claude"
+hook_port = 7421
+max_usd_per_turn = 5.0

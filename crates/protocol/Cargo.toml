@@ -1,0 +1,16 @@
+[package]
+name = "lanely-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+p256 = { version = "0.13", features = ["ecdsa", "ecdh"] }
+base64 = "0.22"
+aes-gcm = "0.10"
+hkdf = "0.12"
+rand.workspace = true

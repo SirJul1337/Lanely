@@ -1,0 +1,57 @@
+# A Lanely hub with HTTPS, on any server with Docker and a public address.
+#
+#   cp .env.example .env        then put your domain in it
+#   docker compose up -d --build
+#   docker compose exec hub lanely hub account create "Jane"     prints a one-time sign-in link
+#
+# Before the first start: point the domain's A (and AAAA) record at this server and open ports 80 and
+# 443. Caddy then gets the certificate by itself. See docs/HOSTING.md.
+
+services:
+  hub:
+    build: ../../..
+    restart: unless-stopped
+    environment:
+      LANELY_PUBLIC_URL: https://${LANELY_DOMAIN:?Put LANELY_DOMAIN in .env}
+      LANELY_OPERATOR: ${LANELY_OPERATOR:-}
+      LANELY_SIGNUP: ${LANELY_SIGNUP:-invite}
+      # Caddy's address below: the hub believes it, and nobody else, about who the visitor is.
+      LANELY_TRUSTED_PROXIES: 172.30.74.2
+      # Optional: "Continue with GitHub / Google" (callbacks: https://<domain>/auth/github/callback and .../auth/google/callback).
+      LANELY_GITHUB_ID: ${LANELY_GITHUB_ID:-}
+      LANELY_GITHUB_SECRET: ${LANELY_GITHUB_SECRET:-}
+      LANELY_GOOGLE_ID: ${LANELY_GOOGLE_ID:-}
+      LANELY_GOOGLE_SECRET: ${LANELY_GOOGLE_SECRET:-}
+      # Optional: PostgreSQL instead of the file in the data volume.
+      LANELY_DATABASE_URL: ${LANELY_DATABASE_URL:-}
+    volumes:
+      - data:/data
+    networks:
+      lanely:
+        ipv4_address: 172.30.74.3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      LANELY_DOMAIN: ${LANELY_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    networks:
+      lanely:
+        ipv4_address: 172.30.74.2
+
+volumes:
+  data:
+  caddy:
+
+networks:
+  lanely:
+    ipam:
+      config:
+        - subnet: 172.30.74.0/24

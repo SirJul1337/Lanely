@@ -1,0 +1,20 @@
+[package]
+name = "lanely"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lanely-protocol = { path = "../protocol" }
+lanely-hub = { path = "../hub" }
+lanely-runner = { path = "../runner" }
+anyhow.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
+qrcode = { version = "0.14", default-features = false }
+serde = { workspace = true }
+toml = { workspace = true }

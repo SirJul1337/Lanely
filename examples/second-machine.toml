@@ -1,0 +1,9 @@
+# A second machine. Pair it from the board (Machines > Add a machine), then on that machine:
+#   lanely join https://tasks.example.com ABCD-EFGH --name laptop --projects ~/dev
+# Behind Cloudflare Access: give /runner/ws and /api/pair a Bypass policy (the hub checks the runner token itself).
+hub = "https://tasks.example.com"
+name = "laptop"
+projects_root = "~/dev"
+labels = ["test-hw"]
+max_parallel = 2
+default_agent = "codex"

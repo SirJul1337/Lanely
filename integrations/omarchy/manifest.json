@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "ai.lanely.board",
+  "name": "Lanely",
+  "version": "0.1.0",
+  "author": "Lanely",
+  "license": "Apache-2.0",
+  "description": "Your Lanely board in the Omarchy bar: what needs you, what's running, what's ready for review, and your machines. Approve or deny from the panel.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Lanely",
+    "description": "A lamp for your coding agents: amber when a task needs you, green while tasks run. Click for the panel.",
+    "category": "AI",
+    "aliases": ["lanely", "tasks", "agents"],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "hubUrl": "http://127.0.0.1:7420",
+      "token": "",
+      "refreshIntervalSec": 15,
+      "desktopNotifications": "On"
+    },
+    "schema": [
+      { "key": "hubUrl", "type": "string", "label": "Hub address", "defaultValue": "http://127.0.0.1:7420", "description": "Where your Lanely hub runs, e.g. http://192.168.1.20:7420 on your network or your tunnel's https address." },
+      { "key": "token", "type": "string", "label": "API token", "defaultValue": "", "description": "Needed unless the hub runs on this machine. Create one on the hub: lanely hub token create omarchy" },
+      { "key": "refreshIntervalSec", "type": "integer", "label": "Refresh every (seconds)", "min": 5, "max": 600, "step": 5, "defaultValue": 15 },
+      { "key": "desktopNotifications", "type": "enum", "label": "Desktop notifications", "options": ["On", "Off"], "defaultValue": "On", "description": "Notify when a task needs you or is ready for review." }
+    ]
+  }
+}

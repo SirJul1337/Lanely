@@ -1,0 +1,6 @@
+# HTTPS for the hub. Caddy gets and renews the certificate, compresses pages, and passes WebSockets
+# (/runner/ws) through.
+{$LANELY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy hub:7420
+}

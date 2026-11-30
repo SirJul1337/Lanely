@@ -1,0 +1,51 @@
+# Builds lanely for Windows, Linux and macOS when a version tag (v0.2.0 ...) is pushed, and attaches
+# the files to a GitHub release. Names match what a hub offers: lanely-<os>-<arch>[.exe].
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,    name: lanely-windows-x86_64.exe, file: lanely.exe }
+          - { os: ubuntu-latest,  target: x86_64-unknown-linux-musl, name: lanely-linux-x86_64,       file: lanely, zig: true }
+          - { os: ubuntu-latest,  target: aarch64-unknown-linux-musl, name: lanely-linux-aarch64,     file: lanely, zig: true }
+          - { os: macos-latest,   target: aarch64-apple-darwin,      name: lanely-macos-aarch64,      file: lanely }
+          - { os: macos-latest,   target: x86_64-apple-darwin,       name: lanely-macos-x86_64,       file: lanely }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - if: matrix.zig
+        run: |
+          pip install ziglang==0.13.0
+          cargo install cargo-zigbuild --locked
+      - if: matrix.zig
+        run: cargo zigbuild --release -p lanely --target ${{ matrix.target }}
+      - if: ${{ !matrix.zig }}
+        run: cargo build --release -p lanely --target ${{ matrix.target }}
+      - shell: bash
+        run: cp target/${{ matrix.target }}/release/${{ matrix.file }} ${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: lanely-*

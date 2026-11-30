@@ -1,0 +1,32 @@
+# A machine for a Lanely hub, in a container: it takes tasks from the hub and runs the agents here.
+#
+#   cp .env.example .env        then put the hub's address and a pairing code in it
+#   docker compose up -d --build
+#   docker compose exec runner claude       sign the agent in once (type /login); it is kept in a volume
+#
+# The pairing code comes from Machines > Add a machine on the board and is used once: later starts
+# use the token in the config volume. Your projects are the folders in ./projects (or LANELY_PROJECTS_DIR).
+
+services:
+  runner:
+    build:
+      context: ../../..
+      target: runner
+      args:
+        # The agent CLIs in the image, as npm packages: add @openai/codex and @google/gemini-cli if you use them.
+        AGENTS: ${LANELY_AGENTS:-@anthropic-ai/claude-code}
+    restart: unless-stopped
+    # Reaps the processes agents leave behind.
+    init: true
+    environment:
+      LANELY_HUB: ${LANELY_HUB:-}
+      LANELY_CODE: ${LANELY_CODE:-}
+      LANELY_NAME: ${LANELY_NAME:-}
+    volumes:
+      - ${LANELY_PROJECTS_DIR:-./projects}:/projects
+      - config:/config
+      - home:/home/node
+
+volumes:
+  config:
+  home:

@@ -1,0 +1,717 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Lanely: one board for AI coding agents on your own machines</title>
+<meta name="description" content="Run Claude Code, Codex and Gemini on your own computers from one board. Start tasks from Claude, ChatGPT or any MCP app, and approve steps from your phone.">
+<link rel="canonical" href="__LANELY_URL__/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lanely">
+<meta property="og:title" content="Lanely: one board for AI coding agents on your own machines">
+<meta property="og:description" content="Run Claude Code, Codex and Gemini on your own computers from one board. Start tasks from Claude, ChatGPT or any MCP app, and approve steps from your phone.">
+<meta property="og:url" content="__LANELY_URL__/">
+<meta property="og:image" content="__LANELY_URL__/media/lanely-teaser.jpg">
+<meta property="og:image:width" content="1920">
+<meta property="og:image:height" content="1080">
+<meta property="og:image:alt" content="The Lanely board: tasks from several machines as cards in lanes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#17202B">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Lanely", "url": "__LANELY_URL__/", "description": "Run Claude Code, Codex and Gemini on your own computers from one board. Start tasks from Claude, ChatGPT or any MCP app, and approve steps from your phone.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows, macOS, Linux", "image": "__LANELY_URL__/media/lanely-teaser.jpg", "license": "https://www.apache.org/licenses/LICENSE-2.0", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}}, {"@context": "https://schema.org", "@type": "WebSite", "name": "Lanely", "url": "__LANELY_URL__/"}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does it cost anything?", "acceptedAnswer": {"@type": "Answer", "text": "Lanely is free. The agents use your own Claude, OpenAI or Google subscriptions or keys, the same as when you run them in a terminal."}}, {"@type": "Question", "name": "Does my code leave my machines?", "acceptedAnswer": {"@type": "Answer", "text": "Your repositories stay on your machines: runners work locally, git stays local, and nothing is pushed unless you set that up. The hub stores the text of your tasks, the agent's messages and the changes it shows you for review. Turn on Encryption in Settings and all of that is sealed with a key only your devices and machines hold, so the hub can't read it. Titles, project and machine names and status stay readable."}}, {"@type": "Question", "name": "Do I need a server or a tunnel?", "acceptedAnswer": {"@type": "Answer", "text": "Not to use a hub someone already runs: your computers connect out to it. To host your own, start with everything on one PC. A hub only needs a public HTTPS address (a tunnel, or a server) if you want it on your phone away from home, or want to use it from Claude.ai or ChatGPT."}}, {"@type": "Question", "name": "Can other people on the same hub see my work or reach my computers?", "acceptedAnswer": {"@type": "Answer", "text": "No. Each account has its own board, machines, devices and AI apps, and a machine only takes work from the account that paired it. Two people can both have a machine called main without them ever meeting."}}, {"@type": "Question", "name": "What does the person who runs a hub get to do?", "acceptedAnswer": {"@type": "Answer", "text": "Without encryption they can read what the hub stores; with it, only titles, names and status. Whether they could start work on your machines is up to you: turn on Signing in Settings, and your machines only do work that one of your own devices signed. The hub then passes requests along but can't make them, and tasks that an AI app starts wait until you confirm them on your device. Without signing, the hub is trusted to say \"this account asked for this task\". Either way each machine's own rules apply, and its hard blocks can't be approved by anyone. One limit: the board page itself comes from the hub."}}, {"@type": "Question", "name": "Which AI apps can I use?", "acceptedAnswer": {"@type": "Answer", "text": "Any app that speaks MCP: Claude (the app, voice and Claude Code), ChatGPT with connectors in developer mode, Cursor, VS Code, LM Studio and others. Local apps like Claude Code, Cursor and VS Code connect to the hub directly. Cloud apps like Claude.ai and ChatGPT need the hub on HTTPS; they sign in with the hub's built-in OAuth, and you allow them on your board."}}, {"@type": "Question", "name": "Which agents does it support?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code fully, with every tool call checked. Codex and Gemini run inside their own sandbox. More agents through ACP are next."}}, {"@type": "Question", "name": "Can the hub run commands on my machines?", "acceptedAnswer": {"@type": "Answer", "text": "Not directly. The hub sends requests like \"start this task\" or \"the user allowed this step\", and an agent then works inside that task's own folder. Each machine's own rules decide what the agent may do, and hard blocks can't be approved remotely."}}, {"@type": "Question", "name": "Can an AI set it up for me?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Every hub serves a guide written for AI assistants at /setup.md. Tell the assistant on your computer to read it; it will ask you for the pairing code and do the rest."}}]}]</script>
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: a project page, 1200px wide. Text blocks sit beside their screenshot or diagram (45 / 55);
+   prose is capped at 68ch. Colour lives in the screenshots, the links and the live hero overlays. */
+:root {
+  --ground: #EEF0F2; --surface: #FFFFFF; --ink: #17202B; --muted: #5A6674; --line: #D5DBE1; --link: #2F6BC9;
+  --line-strong: #AEB8C3; --lamp: #23834F; --btn: #17202B; --btn-ink: #FFFFFF;
+  --code-bg: #1A2129; --code-ink: #E6EBF0; --code-muted: #8B98A7;
+  --text: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", Consolas, monospace;
+  --page: 1200px; --gutter: max(24px, env(safe-area-inset-left, 0px)); --gutter-r: max(24px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --ground: #11161C; --surface: #1A2129; --ink: #E4E9EE; --muted: #96A2AF; --line: #29323C; --link: #7AA7F2;
+  --line-strong: #44505D; --lamp: #4CC27F; --btn: #E4E9EE; --btn-ink: #11161C;
+  --code-bg: #0B0F14; --code-ink: #E4E9EE; --code-muted: #8B98A7; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --ground: #11161C; --surface: #1A2129; --ink: #E4E9EE; --muted: #96A2AF; --line: #29323C; --link: #7AA7F2;
+  --line-strong: #44505D; --lamp: #4CC27F; --btn: #E4E9EE; --btn-ink: #11161C;
+  --code-bg: #0B0F14; --code-ink: #E4E9EE; --code-muted: #8B98A7; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.65 var(--text); padding-left: var(--gutter); padding-right: var(--gutter-r); }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 3px; }
+.page { max-width: var(--page); margin: 0 auto; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); line-height: 1.2; font-weight: 600; letter-spacing: -.015em; margin-bottom: 14px; }
+h3 { font-size: 1.12rem; font-weight: 600; margin: 0 0 6px; }
+p { margin: 0 0 14px; max-width: 68ch; }
+p:last-child { margin-bottom: 0; }
+ul { margin: 0 0 14px; padding-left: 20px; max-width: 68ch; }
+li { margin-bottom: 6px; }
+code { font-family: var(--mono); font-size: .86em; }
+.muted { color: var(--muted); }
+
+/* ---------------- top */
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-block: 22px; }
+.name { font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; display: inline-flex; align-items: center; gap: 8px; }
+.name svg { width: 1.7em; height: 1.7em; flex: none; }
+.top nav { display: flex; gap: 22px; font-size: .95rem; }
+.top nav a { color: var(--muted); text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
+.top nav a.signin-link { color: var(--ink); font-weight: 600; }
+
+/* ---------------- hero */
+.hero { position: relative; padding-block: 48px 0; }
+.hero > canvas { position: absolute; left: 0; right: 0; top: 0; height: 420px; width: 100%; pointer-events: none; z-index: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent); mask-image: linear-gradient(to bottom, #000 82%, transparent); }
+.hero-text { position: relative; z-index: 1; }
+.hero h1 { font-size: clamp(2.6rem, 6.4vw, 5.2rem); line-height: 1.02; font-weight: 600; letter-spacing: -.03em; max-width: 15ch; }
+.hero .lead { font-size: clamp(1.1rem, 1.6vw, 1.3rem); margin-top: 22px; max-width: 52ch; }
+.actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 28px; }
+.btn { display: inline-block; padding: 12px 22px; border-radius: 3px; text-decoration: none; font-weight: 600; border: 1px solid var(--line-strong); color: var(--ink); }
+.btn.primary { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
+.btn:hover { opacity: .9; }
+.availability { margin-top: 22px; max-width: 60ch; font-size: .98rem; color: var(--muted); padding-left: 14px; border-left: 2px solid var(--line-strong); }
+.availability b { color: var(--ink); font-weight: 600; }
+
+/* the live board: real screenshot + small overlays placed in % of the image box */
+.stage { position: relative; z-index: 1; margin-top: 52px; perspective: 2200px; }
+.live { position: relative; container-type: inline-size; border-radius: 4px; overflow: hidden; border: 1px solid #2A333E;
+  transform: rotateX(7deg); transform-origin: 50% 0; box-shadow: 0 40px 70px -30px rgba(10, 16, 24, .55); background: #12171E; }
+picture { display: block; }
+.live img { display: block; width: 100%; height: auto; }
+.ov { position: absolute; font-family: var(--text); opacity: 0; transition: opacity .5s ease; }
+.ov.show { opacity: 1; }
+.ov-bar { left: 34.31%; top: 47.85%; width: 13.89%; height: .77%; background: #151B22; border-radius: 2px; overflow: hidden; }
+.ov-bar i { display: block; height: 100%; width: 60%; background: #4CC27F; transition: width 1.2s ease; }
+.ov-bar.step4 i { width: 80%; }
+.ov-step { left: 34.1%; top: 49.9%; width: 14.5%; height: 3.9%; background: #1A2129; color: #8A97A6; font-size: .79cqw; line-height: 1; display: flex; align-items: center; padding-left: .1cqw; white-space: nowrap; }
+.ov-pill { left: 50.6%; top: 47.6%; width: 13.2%; height: 4.8%; display: flex; align-items: center; gap: .4cqw; padding: 0 .55cqw; border-radius: .15cqw; font-size: .78cqw; font-weight: 500; white-space: nowrap;
+  background: #2E2713; color: #F0B429; box-shadow: 0 0 0 .08cqw rgba(240,180,41,.5); transition: opacity .5s ease, background .4s, color .4s, box-shadow .4s; }
+.ov-pill b { font-family: var(--mono); font-weight: 400; }
+.ov-pill.ok { background: #14291D; color: #4CC27F; box-shadow: 0 0 0 .08cqw rgba(76,194,127,.5); }
+.ov-pill .t-ok { display: none; } .ov-pill.ok .t-ok { display: inline; } .ov-pill.ok .t-ask { display: none; }
+.ov-toast { left: 17%; top: 66%; display: grid; grid-template-columns: auto 1fr; gap: .7cqw; align-items: center; padding: .8cqw 1.1cqw; border-radius: .2cqw; background: #222A34; border: .06cqw solid #3A4552;
+  box-shadow: 0 1cqw 2.4cqw rgba(0,0,0,.35); color: #E6EBF0; font-size: .95cqw; transform: translateY(1cqw); transition: opacity .5s ease, transform .5s ease; }
+.ov-toast.show { transform: none; }
+.ov-toast i { width: .7cqw; height: .7cqw; border-radius: 50%; background: #6EA0F0; }
+.ov-toast small { display: block; color: #8A97A6; font-size: .8cqw; }
+.proof { max-width: none; margin: 34px 0 0; color: var(--muted); font-size: .98rem; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.proof span + span::before { content: ""; display: inline-block; width: 1px; height: .9em; background: var(--line-strong); margin-right: 14px; vertical-align: -1px; }
+
+/* ---------------- sections and rows */
+section { padding-block: 84px; }
+section + section, .hero + section { border-top: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: 56px; align-items: start; }
+.row.flip { grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); }
+.row.flip > :first-child { order: 2; }
+.row + .row { margin-top: 72px; }
+.row > * { min-width: 0; }
+figure { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--line); background: #11161C; }
+figcaption { margin-top: 10px; font-size: .92rem; color: var(--muted); max-width: 68ch; }
+.cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; margin-top: 28px; }
+.cases div { padding-top: 16px; border-top: 1px solid var(--line); }
+.cases q { color: var(--muted); }
+.steps-plain { padding-left: 20px; }
+
+/* setup diagrams (inline SVG, themed by the page tokens) */
+.dg svg { display: block; width: 100%; height: auto; overflow: visible; }
+.dg .narrow-d { display: none; }
+.dg text { font-family: var(--text); font-size: 14px; fill: var(--ink); }
+.dg text.b { font-weight: 600; }
+.dg text.m { fill: var(--muted); font-size: 13px; }
+.dg .box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+.dg .box.in { fill: var(--ground); }
+.dg .box.dash, .dg .ln.dash { stroke-dasharray: 5 4; }
+.dg .ln { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.dg .on { fill: var(--lamp); }
+.dg .off { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.ah { fill: var(--muted); }
+.setup-shot { margin-top: 24px; }
+
+/* omarchy panel: a small real screenshot, shown at its own size */
+.omarchy img { display: block; width: 100%; max-width: 400px; height: auto; border-radius: 4px; border: 1px solid var(--line); }
+.row.flip > .omarchy { justify-self: end; }
+
+/* phones */
+.phones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.phone .frame { border-radius: 4px; border: 6px solid #232B35; overflow: hidden; background: #11161C; }
+.phone img { display: block; width: 100%; height: auto; }
+.phone figcaption { text-align: center; font-size: .86rem; }
+
+/* code, status, faq, closing */
+pre { background: var(--code-bg); color: var(--code-ink); border-radius: 4px; padding: 18px 20px; overflow-x: auto; font-family: var(--mono); font-size: .86rem; line-height: 1.75; margin: 0; }
+pre .c { color: var(--code-muted); }
+.copyrow { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.copyrow button { font: inherit; font-size: .88rem; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 3px 10px; cursor: pointer; }
+.status { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 8px; }
+.status ul { color: var(--muted); font-size: .98rem; }
+.faq { max-width: 820px; }
+.faq details { border-top: 1px solid var(--line); padding: 16px 0; }
+.faq details:last-child { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; list-style-position: outside; }
+.faq details p { margin: 10px 0 0; color: var(--muted); }
+.closing { padding-block: 72px; border-top: 1px solid var(--line); }
+.closing .row { align-items: center; }
+.closing h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); }
+footer { padding-block: 36px 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: .95rem; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+footer p { margin: 0; }
+footer .tm { flex-basis: 100%; font-size: .85rem; max-width: 80ch; }
+.swipe { display: none; }
+
+@media (max-width: 1000px) {
+  .row { gap: 40px; }
+  .phones { gap: 12px; }
+}
+@media (max-width: 820px) {
+  body { font-size: 16.5px; --gutter: max(16px, env(safe-area-inset-left, 0px)); --gutter-r: max(16px, env(safe-area-inset-right, 0px)); }
+  .top nav { display: none; }
+  .hero { padding-top: 24px; }
+  section { padding-block: 56px; }
+  .row, .row.flip { grid-template-columns: 1fr; gap: 28px; }
+  .row.flip > :first-child { order: 0; }
+  .row + .row { margin-top: 52px; }
+  .cases { grid-template-columns: 1fr; gap: 20px; }
+  .status { grid-template-columns: 1fr; gap: 8px; }
+  .live { transform: none; }
+  /* wide screenshots keep a readable size inside their own scroller */
+  .scroller { overflow-x: auto; border-radius: 4px; }
+  .scroller > .live, .scroller > img { width: 880px; max-width: none; }
+  .swipe { display: inline; color: var(--ink); }
+  .phones { grid-template-columns: repeat(3, 72%); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+  .phone { scroll-snap-align: center; }
+}
+@media (max-width: 600px) { .dg .wide-d { display: none; } .dg .narrow-d { display: block; max-width: 420px; } }
+@media (prefers-reduced-motion: reduce) { .ov, .ov-bar i, .ov-toast { transition: none !important; } }
+@media (prefers-color-scheme: light) {
+  .ov-bar { background: #F3F5F7; } .ov-bar i { background: #23834F; }
+  .ov-step { background: #FFFFFF; color: #5D6B7A; }
+  .ov-pill { background: #FFF4D6; color: #8A5F00; box-shadow: 0 0 0 .08cqw rgba(185,127,0,.45); }
+  .ov-pill.ok { background: #E4F3EA; color: #1D6E42; box-shadow: 0 0 0 .08cqw rgba(35,131,79,.45); }
+  .ov-toast { background: #FFFFFF; border-color: #D3D9E0; color: #16202C; box-shadow: 0 1cqw 2.4cqw rgba(22,32,44,.16); }
+  .ov-toast i { background: #2F6BC9; } .ov-toast small { color: #5D6B7A; }
+  .live { border-color: #D3D9E0; background: #E9ECEF; box-shadow: 0 40px 70px -30px rgba(22, 32, 44, .28); }
+  .phone .frame { border-color: #C9D0D8; background: #E9ECEF; }
+  .shot img { background: #E9ECEF; }
+}
+</style>
+
+<div class="page">
+<header class="top"><span class="name"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 14 C28 14 30 32 46 32 M10 32 H46 M10 50 C28 50 30 32 46 32" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="48" cy="32" r="8" fill="var(--lamp)"/></svg>Lanely</span>
+  <nav aria-label="Sections"><a href="#why">Why</a><a href="#setups">Setups</a><a href="#phone">Phone</a><a href="#faq">FAQ</a><a href="#start">Quick start</a><a class="on-hub signin-link" href="/signin" hidden>Sign in</a></nav></header>
+
+<div class="hero">
+  <canvas aria-hidden="true"></canvas>
+  <div class="hero-text">
+    <h1>Your agents, your machines, one board.</h1>
+    <p class="lead">Ask from Claude, ChatGPT or any app that speaks MCP. Lanely runs the task with Claude Code, Codex or Gemini on one of your own computers, and puts it on one board you can check from your phone.</p>
+    <div class="actions"><a class="btn primary on-hub" href="/signin" hidden>Sign in or make an account</a><a class="btn primary off-hub" href="#why">See how it works</a><a class="btn" href="#start">Quick start</a></div>
+    <p class="availability on-multi" hidden><b>Nothing to host.</b> Make an account on this hub and add your computers with one command each. They connect out to the hub, so you need no server and no tunnel. Your agents and your code stay on your own machines.</p>
+    <p class="availability off-multi"><b>Runs on your own machines.</b> Start the hub on one PC with one command, or host it on your own server and share it with other people.</p>
+  </div>
+  <div class="stage">
+    <div class="scroller">
+      <div class="live" id="live" role="img" aria-label="The Lanely board, live: Add rate limiting moves to step 4 of 5, Move the blog to static pages asks to run git merge main and is allowed, and a notification says Fix broken links in the footer is ready for review.">
+        <picture><source media="(prefers-color-scheme: light)" srcset="/media/shot-735d78e9f0.webp"><img src="/media/shot-70f7221acf.webp" width="1800" height="542" alt=""></picture>
+        <div class="ov ov-bar" id="ovBar"><i></i></div>
+        <div class="ov ov-step" id="ovStep">Step 4 of 5: Update the API docs</div>
+        <div class="ov ov-pill" id="ovPill"><span class="t-ask">OK to run <b>git merge main</b>?</span><span class="t-ok">Allowed: <b>git merge main</b></span></div>
+        <div class="ov ov-toast" id="ovToast"><i></i><span>Ready for review: Fix broken links in the footer<small>website, on main</small></span></div>
+      </div>
+    </div>
+    <p class="swipe" style="font-size:.9rem;margin-top:10px">Swipe to see the whole board.</p>
+  </div>
+  <p class="proof"><span>Claude Code, Codex and Gemini</span><span>Windows, macOS and Linux</span><span>Open source, self-hosted</span></p>
+</div>
+
+<section id="why">
+  <div class="row">
+    <div>
+      <h2>Why</h2>
+      <p>Coding agents are good now, but each one lives in a terminal on one PC. You can't see them all at once, you can't approve a step from your phone, and you can't say "run this on the Dell".</p>
+      <p>Lanely puts one board in the middle. Any chat app that speaks MCP can drive it, and it runs any of those agents on any of your machines. The board shows what every agent is doing, what's waiting for you and what's ready to merge.</p>
+      <p>You keep using the assistant you already have. You type or talk to it as usual, and it calls Lanely's tools to start a task on a named machine with the agent and model you want, list your machines, allow or deny a step, or accept the result.</p>
+    </div>
+    <div>
+      <h3>How a task runs</h3>
+      <ul class="steps-plain">
+        <li>You ask from Claude, ChatGPT, Cursor or another MCP app, or from the board, and say where and with which model if you care.</li>
+        <li>It works on its own git branch and worktree on that machine, so main stays as it is.</li>
+        <li>Risky steps wait for your OK; questions come to you as a notification.</li>
+        <li>When it's done you read the diff and accept. It only redeploys if something deployable changed.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="cases">
+    <div><h3>Test on specific hardware</h3><p><q>Run the load test on the Dell.</q> It goes to the Dell, or waits in Queued until the Dell wakes up.</p></div>
+    <div><h3>Work in parallel overnight</h3><p>Queue four tasks before bed and they spread across your machines. In the morning they're waiting in Ready for review.</p></div>
+    <div><h3>Approve from the couch</h3><p><q>Move the blog to static pages</q> wants to run <code>git merge main</code>. Your phone buzzes, you tap Allow, and it carries on.</p></div>
+    <div><h3>Pick the model per job</h3><p>Haiku for fixing typos in the README, Sonnet or Opus for the rate limiter. The board shows which model ran each task.</p></div>
+  </div>
+</section>
+
+<section id="setups">
+  <h2>Pick your setup</h2>
+  <p>The same program runs every setup. Start small and add machines later; your tasks don't change when you do.</p>
+  <div class="row" style="margin-top:40px">
+    <div>
+      <h3>One PC, several models</h3>
+      <p>The hub and a runner on the same PC, with whichever agents you have installed. There's nothing else to set up, and the board works from your phone on your home network.</p>
+      <p>Pick the agent and model per task, or leave the default. Claude runs with every tool call checked by Lanely; Codex and Gemini run inside their own sandbox.</p>
+      <figure class="setup-shot shot"><div class="scroller"><picture><source media="(prefers-color-scheme: light)" srcset="/media/shot-ad2dc65e8c.webp"><img loading="lazy" decoding="async" src="/media/shot-af8195ba9e.webp" width="1100" height="540" alt="Board cards showing the machine and model for each task: main with claude-sonnet-4-6, main with claude-haiku-4-5-20251001, mac with claude-sonnet-4-6."></picture></div>
+        <figcaption>Each card shows the machine and the model that ran it.</figcaption></figure>
+    </div>
+    <figure class="dg">
+    <svg class="wide-d" viewBox="0 0 680 262" role="img" aria-label="Your PC runs the hub and a runner. The runner has three agents: claude with opus, sonnet as default and haiku; codex and gemini with their own defaults. On the board, Add rate limiting ran on claude-sonnet-4-6 and Pick a chart library on claude-haiku-4-5.">
+      <rect class="box" x="1" y="1" width="452" height="258" rx="3"/>
+      <text x="20" y="28" class="m">Your PC</text>
+      <rect class="box in" x="20" y="44" width="130" height="40" rx="3"/><text x="85" y="69" text-anchor="middle" class="b">hub</text>
+      <line class="ln" x1="150" y1="64" x2="200" y2="64"/>
+      <rect class="box in" x="200" y="44" width="150" height="40" rx="3"/><circle class="on" cx="222" cy="64" r="5"/><text x="236" y="69" class="b">runner</text>
+      <path class="ln" d="M214 84 V226 M214 116 H234 M214 168 H234 M214 220 H234"/>
+      <text x="242" y="113" class="b">claude</text><text x="242" y="133" class="m">opus, sonnet (default), haiku</text>
+      <text x="242" y="165" class="b">codex</text><text x="242" y="185" class="m">its own default</text>
+      <text x="242" y="217" class="b">gemini</text><text x="242" y="237" class="m">its own default</text>
+      <text x="486" y="28" class="m">On the board</text>
+      <rect class="box" x="486" y="44" width="192" height="68" rx="3"/>
+      <text x="500" y="68" class="b">Add rate limiting</text><circle class="on" cx="504" cy="91" r="4"/><text x="514" y="96" class="m">claude-sonnet-4-6</text>
+      <rect class="box" x="486" y="126" width="192" height="68" rx="3"/>
+      <text x="500" y="150" class="b">Pick a chart library</text><circle class="on" cx="504" cy="173" r="4"/><text x="514" y="178" class="m">claude-haiku-4-5</text>
+      <path class="ln dash" d="M446 122 C 466 122, 466 78, 486 78 M446 128 C 466 128, 466 160, 486 160"/>
+    </svg>
+    <svg class="narrow-d" viewBox="0 0 340 452" role="img" aria-label="Your PC runs the hub and a runner with claude, codex and gemini. On the board, Add rate limiting ran on claude-sonnet-4-6 and Pick a chart library on claude-haiku-4-5.">
+      <rect class="box" x="1" y="1" width="338" height="270" rx="3"/>
+      <text x="16" y="26" class="m">Your PC</text>
+      <rect class="box in" x="16" y="40" width="130" height="40" rx="3"/><text x="81" y="65" text-anchor="middle" class="b">hub</text>
+      <line class="ln" x1="146" y1="60" x2="180" y2="60"/>
+      <rect class="box in" x="180" y="40" width="144" height="40" rx="3"/><circle class="on" cx="200" cy="60" r="5"/><text x="214" y="65" class="b">runner</text>
+      <path class="ln" d="M252 80 V 96 H 24 V 229 M24 117 H 34 M24 173 H 34 M24 229 H 34"/>
+      <text x="40" y="122" class="b">claude</text><text x="40" y="142" class="m">opus, sonnet (default), haiku</text>
+      <text x="40" y="178" class="b">codex</text><text x="40" y="198" class="m">its own default</text>
+      <text x="40" y="234" class="b">gemini</text><text x="40" y="254" class="m">its own default</text>
+      <text x="16" y="304" class="m">On the board</text>
+      <rect class="box" x="1" y="316" width="338" height="56" rx="3"/>
+      <text x="16" y="339" class="b">Add rate limiting</text><circle class="on" cx="20" cy="356" r="4"/><text x="30" y="361" class="m">claude-sonnet-4-6</text>
+      <rect class="box" x="1" y="384" width="338" height="56" rx="3"/>
+      <text x="16" y="407" class="b">Pick a chart library</text><circle class="on" cx="20" cy="424" r="4"/><text x="30" y="429" class="m">claude-haiku-4-5</text>
+    </svg>
+  </figure>
+  </div>
+  <div class="row flip">
+    <div>
+      <h3>Your PC as the hub, other machines join it</h3>
+      <p>Keep the hub on your PC and pair a laptop or a test box with a one-time code. Each one connects out to your PC, so this works on your LAN without opening ports.</p>
+      <p>When your PC sleeps, the board and notifications sleep with it.</p>
+    </div>
+    <figure class="dg">
+    <svg class="wide-d" viewBox="0 0 680 190" role="img" aria-label="Your PC runs the hub and a runner. The Dell and the Mac each connect to it over your LAN.">
+      <rect class="box" x="1" y="20" width="300" height="150" rx="3"/>
+      <text x="20" y="46" class="m">Your PC</text>
+      <rect class="box in" x="20" y="62" width="120" height="40" rx="3"/><text x="80" y="87" text-anchor="middle" class="b">hub</text>
+      <rect class="box in" x="160" y="62" width="122" height="40" rx="3"/><circle class="on" cx="180" cy="82" r="5"/><text x="194" y="87" class="b">runner</text>
+      <text x="20" y="140" class="m">board and notifications live here</text>
+      <rect class="box" x="458" y="20" width="220" height="56" rx="3"/><circle class="on" cx="478" cy="48" r="5"/><text x="492" y="45" class="b">Dell</text><text x="492" y="64" class="m">Omarchy, test-hw</text>
+      <rect class="box" x="458" y="114" width="220" height="56" rx="3"/><circle class="on" cx="478" cy="142" r="5"/><text x="492" y="139" class="b">Mac</text><text x="492" y="158" class="m">Apple silicon</text>
+      <path class="ln" marker-end="url(#ah)" d="M458 48 H 110 V 58"/>
+      <path class="ln" d="M458 142 H 400 V 48"/>
+      <text x="318" y="40" class="m">connects out</text>
+    </svg>
+    <svg class="narrow-d" viewBox="0 0 340 330" role="img" aria-label="Your PC runs the hub and a runner. The Dell and the Mac each connect to it over your LAN.">
+      <rect class="box" x="1" y="1" width="338" height="130" rx="3"/>
+      <text x="16" y="26" class="m">Your PC</text>
+      <rect class="box in" x="16" y="40" width="130" height="40" rx="3"/><text x="81" y="65" text-anchor="middle" class="b">hub</text>
+      <rect class="box in" x="180" y="40" width="144" height="40" rx="3"/><circle class="on" cx="200" cy="60" r="5"/><text x="214" y="65" class="b">runner</text>
+      <text x="108" y="112" class="m">board and notifications live here</text>
+      <path class="ln" marker-end="url(#ah)" d="M81 200 V 84"/>
+      <text x="92" y="170" class="m">connects out</text>
+      <rect class="box" x="1" y="200" width="338" height="56" rx="3"/><circle class="on" cx="20" cy="228" r="5"/><text x="34" y="225" class="b">Dell</text><text x="34" y="244" class="m">Omarchy, test-hw</text>
+      <rect class="box" x="1" y="270" width="338" height="56" rx="3"/><circle class="on" cx="20" cy="298" r="5"/><text x="34" y="295" class="b">Mac</text><text x="34" y="314" class="m">Apple silicon</text>
+    </svg>
+  </figure>
+  </div>
+  <div class="row">
+    <div>
+      <h3>Several machines, hub on a server</h3>
+      <p>The full setup. The hub runs on an always-on box or in Docker, so the board and your phone notifications keep going while your PCs sleep. Your phone and cloud apps like Claude.ai or ChatGPT reach it over HTTPS: the server's own address, or a tunnel or proxy in front of it if it has none (Cloudflare Tunnel, Tailscale, ngrok, Caddy or nginx).</p>
+      <p>Every machine connects out, so there are no ports to open on them. Say "run the load test on the Dell" and it goes to the Dell; route by label, like test-hw or gpu, or leave it to the least busy machine that has the project.</p>
+      <p>The Machines page shows what each one is: system, processor, memory and graphics, the agents and models on it, and how much is left of each subscription's 5-hour and weekly limits. You can see which machine has room before you queue work.</p>
+      <p class="muted">Sign-in is built in: passkeys or a QR code for people, and OAuth for cloud AI apps. An API token, Cloudflare Access or a header from your proxy also work.</p>
+    </div>
+    <figure class="dg">
+    <svg class="wide-d" viewBox="0 0 680 350" role="img" aria-label="Your phone and Claude.ai reach the hub over HTTPS. The hub runs on a server or in Docker. Three machines connect out to it over a WebSocket: a Windows PC with claude and codex, a Dell with codex that is offline with the load test queued, and a Mac with claude and gemini.">
+      <rect class="box" x="1" y="10" width="150" height="40" rx="3"/><text x="76" y="35" text-anchor="middle" class="b">Your phone</text>
+      <rect class="box" x="1" y="64" width="150" height="40" rx="3"/><text x="76" y="89" text-anchor="middle" class="b">Claude.ai</text>
+      <path class="ln" marker-end="url(#ah)" d="M151 84 H 200 V 58 M151 30 H 200 V 58 H 246"/>
+      <text x="160" y="124" class="m">HTTPS</text>
+      <rect class="box in" x="250" y="24" width="250" height="68" rx="3"/>
+      <text x="270" y="52" class="b">hub</text><text x="270" y="74" class="m">server or Docker, always on</text>
+      <path class="ln" marker-end="url(#ah)" d="M106 222 V 176 H 300 V 96"/>
+      <path class="ln dash" marker-end="url(#ah)" d="M340 222 V 96"/>
+      <path class="ln" marker-end="url(#ah)" d="M574 222 V 176 H 380 V 96"/>
+      <text x="400" y="166" class="m">outbound WebSocket, no port forwarding</text>
+      <rect class="box" x="1" y="222" width="210" height="80" rx="3"/><circle class="on" cx="20" cy="248" r="5"/>
+      <text x="34" y="253" class="b">PC</text><text x="34" y="273" class="m">Windows</text><text x="34" y="292" class="m">claude, codex</text>
+      <rect class="box dash" x="235" y="222" width="210" height="80" rx="3"/><circle class="off" cx="254" cy="248" r="4.5"/>
+      <text x="268" y="253" class="b">Dell</text><text x="268" y="273" class="m">Omarchy, test-hw</text><text x="268" y="292" class="m">codex</text>
+      <rect class="box" x="469" y="222" width="210" height="80" rx="3"/><circle class="on" cx="488" cy="248" r="5"/>
+      <text x="502" y="253" class="b">Mac</text><text x="502" y="273" class="m">Apple silicon</text><text x="502" y="292" class="m">claude, gemini</text>
+      <text x="235" y="330" class="m">Queued: Run the load test</text>
+    </svg>
+    <svg class="narrow-d" viewBox="0 0 340 520" role="img" aria-label="Your phone and Claude.ai reach the hub over HTTPS. Three machines connect out to the hub: a Windows PC with claude and codex, a Dell with codex that is offline with the load test queued, and a Mac with claude and gemini.">
+      <rect class="box" x="1" y="1" width="160" height="40" rx="3"/><text x="81" y="26" text-anchor="middle" class="b">Your phone</text>
+      <rect class="box" x="179" y="1" width="160" height="40" rx="3"/><text x="259" y="26" text-anchor="middle" class="b">Claude.ai</text>
+      <path class="ln" marker-end="url(#ah)" d="M259 41 V 62 H 170 M81 41 V 62 H 170 V 86"/>
+      <text x="180" y="80" class="m">HTTPS</text>
+      <rect class="box in" x="1" y="90" width="338" height="64" rx="3"/>
+      <text x="16" y="116" class="b">hub</text><text x="16" y="138" class="m">server or Docker, always on</text>
+      <path class="ln" marker-end="url(#ah)" d="M24 220 V 158"/>
+      <text x="36" y="186" class="m">each machine connects out</text>
+      <text x="36" y="204" class="m">(WebSocket, no open ports)</text>
+      <path class="ln" d="M24 220 V 470"/>
+      <path class="ln" d="M24 250 H 44 M24 340 H 44 M24 430 H 44"/>
+      <rect class="box" x="44" y="222" width="295" height="70" rx="3"/><circle class="on" cx="62" cy="246" r="5"/>
+      <text x="76" y="251" class="b">PC</text><text x="76" y="276" class="m">Windows, claude, codex</text>
+      <rect class="box dash" x="44" y="306" width="295" height="84" rx="3"/><circle class="off" cx="62" cy="330" r="4.5"/>
+      <text x="76" y="335" class="b">Dell</text><text x="76" y="358" class="m">Omarchy, test-hw, codex</text><text x="76" y="379" class="m">Queued: Run the load test</text>
+      <rect class="box" x="44" y="404" width="295" height="70" rx="3"/><circle class="on" cx="62" cy="428" r="5"/>
+      <text x="76" y="433" class="b">Mac</text><text x="76" y="458" class="m">Apple silicon, claude, gemini</text>
+    </svg>
+  </figure>
+  </div>
+  <figure class="shot" style="margin-top:40px"><div class="scroller"><picture><source media="(prefers-color-scheme: light)" srcset="/media/shot-3df9175bb9.webp"><img loading="lazy" decoding="async" src="/media/shot-1e84b7d5f3.webp" width="1800" height="736" alt="The Machines page with three machines. dell: Omarchy, Intel Core i7, 31 GB, codex on a Plus plan with 19% of its 5-hour limit left. mac: macOS, Apple M3 Pro, 36 GB, claude on a Pro plan with 7% left, and gemini. main, online: Windows 11, Core i9-13900KF, 96 GB, RTX 4070 Ti, claude on a Max plan with 66% left."></picture></div>
+    <figcaption><span class="swipe">Swipe to see all of it. </span>The Machines page: each machine's system, processor, memory and graphics, its agents and models, and how much of each subscription's limit is left.</figcaption></figure>
+</section>
+
+<section id="phone">
+  <div class="row">
+    <div>
+      <h2>From your phone</h2>
+      <p>Put the board on your home screen and it opens like any other app, with its own icon:</p>
+      <ul>
+        <li><b>iPhone or iPad:</b> open your board in Safari, tap Share, then <b>Add to Home Screen</b>.</li>
+        <li><b>Android:</b> open your board in Chrome, tap the menu (&#8942;), then <b>Add to Home screen</b> or <b>Install app</b>.</li>
+      </ul>
+      <p>Then turn on notifications in the board's settings. On an iPhone they only work from the home screen icon. Each phone picks what it wants:</p>
+      <ul>
+        <li>a task is ready for review</li>
+        <li>a deploy finished or failed after you accepted</li>
+        <li>a task needs you: a question or an approval (optional)</li>
+        <li>a busy machine went offline or came back (optional)</li>
+      </ul>
+      <p class="muted">Push needs the hub on an HTTPS address. A hosted hub already has one; for your own, a server with a domain or a tunnel gives you one.</p>
+    </div>
+    <div class="phones">
+      <figure class="phone"><div class="frame"><picture><source media="(prefers-color-scheme: light)" srcset="/media/phone-board-light.webp"><img loading="lazy" decoding="async" src="/media/phone-board-dark.webp" width="600" height="1200" alt="The board on a phone: Needs you first, then Ready for review and In progress."></picture></div><figcaption>The board, sorted by what needs you.</figcaption></figure>
+      <figure class="phone"><div class="frame"><picture><source media="(prefers-color-scheme: light)" srcset="/media/phone-approval-light.webp"><img loading="lazy" decoding="async" src="/media/phone-approval-dark.webp" width="600" height="1200" alt="Move the blog to static pages waiting for your OK to run git merge main, with Allow and Deny."></picture></div><figcaption>An approval, one tap away.</figcaption></figure>
+      <figure class="phone"><div class="frame"><picture><source media="(prefers-color-scheme: light)" srcset="/media/phone-question-light.webp"><img loading="lazy" decoding="async" src="/media/phone-question-dark.webp" width="600" height="1200" alt="A research task on a phone, asking whether speed or a small change matters more for the stats screen chart library."></picture></div><figcaption>A research task with a question.</figcaption></figure>
+    </div>
+  </div>
+  <div class="row flip">
+    <div>
+      <h3>On your desktop, with Omarchy</h3>
+      <p>On Omarchy, a bar widget shows a lamp: amber when something needs you, green while tasks run. Click it for a panel with the same board, and Allow / Deny right there.</p>
+      <p class="muted">The Dell in these screenshots runs Omarchy too.</p>
+    </div>
+    <figure class="omarchy"><img loading="lazy" decoding="async" src="/media/shot-c9eeceed5e.webp" width="640" height="830" alt="The Lanely panel on Omarchy: a lamp in the bar, Needs you with Move the blog to static pages and Allow and Deny buttons, then Running, Ready for review and Queued."><figcaption>The Omarchy panel, open from the bar.</figcaption></figure>
+  </div>
+</section>
+
+<section id="safe">
+  <div class="row flip">
+    <div>
+      <h2>Safe by default</h2>
+      <p>Each machine keeps its own rules, and the hub can't change them. The hub only sends requests; the machine decides.</p>
+      <ul>
+        <li>Never allowed, whoever asks: paying for anything, cloud CLIs that bill, other AI CLIs, <code>git push</code>, reading secrets, opening the browser. These can't be approved remotely.</li>
+        <li>Waits for your OK: merges, deleting Docker volumes, system changes, writing outside the task's worktree.</li>
+        <li>Runs: reading and editing inside its worktree, builds, tests, commits on its own branch.</li>
+      </ul>
+    </div>
+    <figure class="shot"><div class="scroller"><picture><source media="(prefers-color-scheme: light)" srcset="/media/shot-27d392c427.webp"><img loading="lazy" decoding="async" src="/media/shot-b43d5b4dea.webp" width="1800" height="658" alt="The task sheet for Move the blog to static pages: waiting for your OK to run git merge main, with Allow and Deny, then Accept and Reject."></picture></div>
+      <figcaption><span class="swipe">Swipe to see all of it. </span>"Move the blog to static pages" stopped to ask before running <code>git merge main</code>.</figcaption></figure>
+  </div>
+</section>
+
+<section id="start">
+  <div class="row">
+    <div>
+      <h2>Quick start</h2>
+      <p>Lanely is one program, <code>lanely</code>. On a computer that should do work it is the runner; on the hub it is the board.</p>
+      <div class="on-multi" hidden>
+        <h3>Use this hub</h3>
+        <ol>
+          <li><a href="/signin">Sign in or make an account</a> with a passkey, GitHub or Google.</li>
+          <li>On the board, open <b>Machines</b> and choose <b>Add a machine</b>. It shows a download for your system and a one-time code.</li>
+          <li>Run the command on that computer. It needs git and a coding agent you're signed in to (Claude Code, Codex or Gemini).</li>
+          <li>Start a task from the board, or add <code class="hub-url">this hub's address</code><code>/mcp</code> as a connector in Claude, ChatGPT or Cursor.</li>
+        </ol>
+      </div>
+      <h3>Host your own</h3>
+      <p><code>lanely up</code> starts a hub and a runner on one PC and asks who should reach the board: only that PC, your home network, or online. For a hub that stays up while your PCs sleep, or one you share, run it in a container; the repository has a Dockerfile.</p>
+      <h3>Or let your AI do it</h3>
+      <p>Every hub serves a setup guide written for AI assistants. Paste this into Claude Code, Codex or another assistant on the computer you want to add:</p>
+      <div class="copyrow"><button type="button" id="copyai">Copy</button></div>
+<pre id="aiprompt">Read <span class="hub-url">https://your-hub.example.com</span>/setup.md and set up Lanely on this computer.</pre>
+    </div>
+    <div>
+      <div class="copyrow"><button type="button" id="copy">Copy</button></div>
+<pre id="cmds"><span class="c"># add this computer (code from the Machines page)</span>
+lanely join <span class="hub-url">https://your-hub.example.com</span> ABCD-EFGH
+
+<span class="c"># start it again later (the pairing is saved)</span>
+lanely runner
+
+<span class="c"># or host your own hub and runner on one PC</span>
+lanely up</pre>
+    </div>
+  </div>
+</section>
+
+<section id="status">
+  <h2>Where it is</h2>
+  <p>This is a 0.1 preview. It runs on Windows with real Claude Code, and the screenshots on this page are from it.</p>
+  <div class="status">
+    <div><h3>Tested</h3><ul><li>Claude Code tasks, approvals and merges</li><li>Two machines, routing and queuing</li><li>Choosing a model per task</li><li>Several accounts on one hub, kept apart</li><li>Sign-in with passkeys, GitHub, Google and QR codes</li><li>ChatGPT connected through the hub's own sign-in</li><li>Signed requests: machines refuse work your own devices didn't sign</li><li>Encryption: the hub stores task content it can't read</li></ul></div>
+    <div><h3>Not tested yet</h3><ul><li>The Codex and Gemini adapters</li><li>Sign-in through Cloudflare Access or a proxy header</li><li>The macOS builds on a real Mac</li></ul></div>
+    <div><h3>Next</h3><ul><li>A hub that keeps its data in an outside database</li><li>One adapter for every ACP agent</li><li>Installers for Windows, macOS, Linux</li></ul></div>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>Does it cost anything?</summary><p>Lanely is free. The agents use your own Claude, OpenAI or Google subscriptions or keys, the same as when you run them in a terminal.</p></details>
+    <details><summary>Does my code leave my machines?</summary><p>Your repositories stay on your machines: runners work locally, git stays local, and nothing is pushed unless you set that up. The hub stores the text of your tasks, the agent's messages and the changes it shows you for review. Turn on <b>Encryption</b> in Settings and all of that is sealed with a key only your devices and machines hold, so the hub can't read it. Titles, project and machine names and status stay readable.</p></details>
+    <details><summary>Do I need a server or a tunnel?</summary><p>Not to use a hub someone already runs: your computers connect out to it. To host your own, start with everything on one PC. A hub only needs a public HTTPS address (a tunnel, or a server) if you want it on your phone away from home, or want to use it from Claude.ai or ChatGPT.</p></details>
+    <details><summary>Can other people on the same hub see my work or reach my computers?</summary><p>No. Each account has its own board, machines, devices and AI apps, and a machine only takes work from the account that paired it. Two people can both have a machine called <code>main</code> without them ever meeting.</p></details>
+    <details><summary>What does the person who runs a hub get to do?</summary><p>Without encryption they can read what the hub stores; with it, only titles, names and status. Whether they could start work on your machines is up to you: turn on <b>Signing</b> in Settings, and your machines only do work that one of your own devices signed. The hub then passes requests along but can't make them, and tasks that an AI app starts wait until you confirm them on your device. Without signing, the hub is trusted to say "this account asked for this task". Either way each machine's own rules apply, and its hard blocks can't be approved by anyone. One limit: the board page itself comes from the hub.</p></details>
+    <details><summary>Which AI apps can I use?</summary><p>Any app that speaks MCP: Claude (the app, voice and Claude Code), ChatGPT with connectors in developer mode, Cursor, VS Code, LM Studio and others. Local apps like Claude Code, Cursor and VS Code connect to the hub directly. Cloud apps like Claude.ai and ChatGPT need the hub on HTTPS; they sign in with the hub's built-in OAuth, and you allow them on your board.</p></details>
+    <details><summary>Which agents does it support?</summary><p>Claude Code fully, with every tool call checked. Codex and Gemini run inside their own sandbox. More agents through ACP are next.</p></details>
+    <details><summary>Can the hub run commands on my machines?</summary><p>Not directly. The hub sends requests like "start this task" or "the user allowed this step", and an agent then works inside that task's own folder. Each machine's own rules decide what the agent may do, and hard blocks can't be approved remotely.</p></details>
+    <details><summary>Can an AI set it up for me?</summary><p>Yes. Every hub serves a guide written for AI assistants at <a href="/setup.md">/setup.md</a>. Tell the assistant on your computer to read it; it will ask you for the pairing code and do the rest.</p></details>
+  </div>
+</section>
+
+<div class="closing">
+  <div class="row">
+    <div><h2>Start on one PC in five minutes.</h2><p class="muted">Lanely is open source on <a href="https://github.com/SirJul1337/Lanely">GitHub</a>, under Apache-2.0.</p></div>
+<pre><span class="c"># on your PC: the hub and a runner together</span>
+lanely up</pre>
+  </div>
+</div>
+
+<footer><p>Lanely is open source. Your agents and your code stay on your own machines.</p>
+  <p class="tm">Claude and Claude Code are trademarks of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Lanely works with them but isn't made, endorsed or sponsored by any of them.</p><p><a href="/setup.md">Setup guide for AI assistants</a> · <a href="/privacy">Privacy</a></p></footer>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ah"/></marker></defs></svg>
+
+<script>
+// Served by a Lanely hub (not as a plain page): show Sign in, which opens the hub's sign-in screen.
+fetch("/api/hub").then((r) => (r.ok ? r.json() : null)).then((h) => {
+  if (!h || !h.accounts) return;
+  document.querySelectorAll(".on-hub").forEach((e) => (e.hidden = false));
+  document.querySelectorAll(".off-hub").forEach((e) => (e.hidden = true));
+  // this hub's own address in the commands, and the "use this hub" path where people make their own accounts
+  document.querySelectorAll(".hub-url").forEach((e) => (e.textContent = h.url || location.origin));
+  if (h.accounts === "multi") {
+    document.querySelectorAll(".on-multi").forEach((e) => (e.hidden = false));
+    document.querySelectorAll(".off-multi").forEach((e) => (e.hidden = true));
+  }
+}).catch(() => {});
+for (const [btn, src] of [["copy", "cmds"], ["copyai", "aiprompt"]]) {
+  document.getElementById(btn).addEventListener("click", async (e) => {
+    const text = document.getElementById(src).innerText;
+    try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; }
+    catch { const r = document.createRange(); r.selectNodeContents(document.getElementById(src)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.target.textContent = "Selected, press Ctrl+C"; }
+    setTimeout(() => (e.target.textContent = "Copy"), 2000);
+  });
+}
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Live board: three small updates on top of the real screenshot, on a calm 10 s loop. Runs only while
+// the board is on screen and the tab is visible; reduced motion shows the final state.
+(() => {
+  const live = document.getElementById("live");
+  const bar = document.getElementById("ovBar"), step = document.getElementById("ovStep");
+  const pill = document.getElementById("ovPill"), toast = document.getElementById("ovToast");
+  const LOOP = 10000;
+  let key = "";
+  function render(t) {
+    const s = {
+      bar: t >= 1500 && t < 9400, step4: t >= 1900 && t < 9400, stepTxt: t >= 2600 && t < 9400,
+      pill: t >= 3400 && t < 9400, ok: t >= 5600, toast: t >= 6400 && t < 9400,
+    };
+    const k = JSON.stringify(s);
+    if (k === key) return; key = k;
+    bar.classList.toggle("show", s.bar); bar.classList.toggle("step4", s.step4);
+    step.classList.toggle("show", s.stepTxt);
+    pill.classList.toggle("show", s.pill); pill.classList.toggle("ok", s.ok && s.pill);
+    toast.classList.toggle("show", s.toast);
+  }
+  if (reduced) { render(8000); return; }
+  let t = 0, last = 0, on = false, timer = null;
+  const tick = () => { const now = performance.now(); t = (t + now - last) % LOOP; last = now; render(t); };
+  const sync = () => {
+    const run = on && !document.hidden;
+    if (run && !timer) { last = performance.now(); timer = setInterval(tick, 100); }
+    if (!run && timer) { clearInterval(timer); timer = null; }
+  };
+  new IntersectionObserver((es) => { on = es[0].isIntersecting; sync(); }, { threshold: .2 }).observe(live);
+  document.addEventListener("visibilitychange", sync);
+  render(0);
+})();
+
+// Hero background: Lanely's flow, drawn as lanes. Requests come in from the left, gather at the hub
+// (the ring) and run out along their own lane to a machine; finished work runs back to the phone.
+// Now and then a task waits for an answer (amber) or for a machine that's offline (hollow), circling
+// the hub until it's back. No words: it's a picture of the idea, not a diagram.
+(() => {
+  const hero = document.querySelector(".hero"), cv = hero.querySelector("canvas"), ctx = cv.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W = 0, H = 0, R = null, visible = false, raf = 0, last = 0, clock = 0;
+  const C = {};
+  const colors = () => {
+    const s = getComputedStyle(document.documentElement), v = (n) => s.getPropertyValue(n).trim();
+    Object.assign(C, { muted: v("--muted"), line: v("--line-strong"), lamp: v("--lamp"), link: v("--link"), amber: "#D99A1E" });
+  };
+
+  const inn = { x: .02, y: .22 }, phone = { x: .02, y: .78 }, hub = { x: .38, y: .5 };
+  const machines = [.08, .36, .64, .92].map((y) => ({ x: .98, y, online: true, work: 0, glow: 0 }));
+  const P = (n) => ({ x: R.x + n.x * R.w, y: R.y + n.y * R.h });
+
+  // A lane between two points: a cubic curve that leaves and arrives horizontally.
+  function lane(a, b, off = 0) {
+    const p = P(a), q = P(b), dx = (q.x - p.x) * .55;
+    return [p.x, p.y + off, p.x + dx, p.y + off, q.x - dx, q.y + off, q.x, q.y + off];
+  }
+  const at = (c, t) => {
+    const u = 1 - t;
+    return { x: u * u * u * c[0] + 3 * u * u * t * c[2] + 3 * u * t * t * c[4] + t * t * t * c[6],
+             y: u * u * u * c[1] + 3 * u * u * t * c[3] + 3 * u * t * t * c[5] + t * t * t * c[7] };
+  };
+
+  let packets = [], pulses = [], orbit = [], timers = [], next = 0;
+  const later = (s, fn) => timers.push({ at: clock + s, fn });
+  const pulse = (n, color) => pulses.push({ n, color, from: clock });
+  // A packet runs along a list of nodes (one lane per hop), then calls done.
+  const send = (path, color, done, dur = 1.1) => packets.push({ path, color, done, t: 0, dur });
+
+  function task() {
+    const m = machines[next++ % machines.length];
+    pulse(inn, C.link);
+    send([inn, hub], C.link, () => (m.online ? go(m) : orbit.push({ m, a: Math.random() * 6 })));
+  }
+  function go(m) {
+    send([hub, m], C.link, () => {
+      m.work++; pulse(m, C.lamp);
+      const ask = Math.random() < .3;
+      later(ask ? 1.2 : 2.6, () => {
+        if (ask) {
+          send([m, hub, phone], C.amber, () => { pulse(phone, C.amber); later(.9, () => send([phone, hub, m], C.lamp, () => later(1.6, finish))); });
+        } else finish();
+      });
+      function finish() { m.work--; send([m, hub, phone], C.lamp, () => pulse(phone, C.lamp)); }
+    });
+  }
+  function tick(dt) {
+    for (const t of timers.filter((t) => t.at <= clock)) t.fn();
+    timers = timers.filter((t) => t.at > clock);
+    for (const k of packets) {
+      k.t += dt / k.dur;
+      if (k.t >= k.path.length - 1) { k.gone = true; k.done && k.done(); }
+    }
+    packets = packets.filter((k) => !k.gone);
+    pulses = pulses.filter((p) => clock - p.from < 1.4);
+    for (const m of machines) m.glow += ((m.work > 0 ? 1 : 0) - m.glow) * Math.min(1, dt * 3);
+    for (const o of orbit) o.a += dt * 1.6;
+  }
+
+  function stroke(c, alpha, width, dash) {
+    ctx.globalAlpha = alpha; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.bezierCurveTo(c[2], c[3], c[4], c[5], c[6], c[7]); ctx.stroke();
+  }
+  function dot(x, y, r, color, alpha) { ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (!R) return;
+    ctx.strokeStyle = C.line;
+    stroke(lane(inn, hub), .5, 1); stroke(lane(phone, hub), .5, 1);
+    for (const m of machines) for (const off of [-3, 0, 3]) stroke(lane(hub, m, off), off ? .22 : .5, 1, m.online ? null : [3, 5]);
+    ctx.setLineDash([]);
+    // the hub: a ring with a slowly turning arc
+    const h = P(hub);
+    ctx.globalAlpha = .7; ctx.strokeStyle = C.line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(h.x, h.y, 13, 0, 7); ctx.stroke();
+    ctx.globalAlpha = .9; ctx.strokeStyle = C.link; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.x, h.y, 13, clock * .8, clock * .8 + 1.1); ctx.stroke();
+    // tasks waiting for an offline machine circle the hub
+    for (const o of orbit) dot(h.x + Math.cos(o.a) * 22, h.y + Math.sin(o.a) * 22, 3, C.muted, .8);
+    // end points
+    for (const n of [inn, phone]) { const p = P(n); dot(p.x, p.y, 3.5, C.muted, .7); }
+    for (const m of machines) {
+      const p = P(m);
+      if (!m.online) { ctx.globalAlpha = .8; ctx.strokeStyle = C.muted; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.stroke(); continue; }
+      dot(p.x, p.y, 10, C.lamp, .14 * m.glow);
+      dot(p.x, p.y, 4, C.lamp, .55 + .45 * m.glow);
+    }
+    for (const u of pulses) {
+      const p = P(u.n), k = (clock - u.from) / 1.4;
+      ctx.globalAlpha = (1 - k) * .6; ctx.strokeStyle = u.color; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, 4 + k * 18, 0, 7); ctx.stroke();
+    }
+    for (const k of packets) {
+      const i = Math.min(Math.floor(k.t), k.path.length - 2), f = k.t - i;
+      const e = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;           // ease in and out along each lane
+      const p = at(lane(k.path[i], k.path[i + 1]), e);
+      dot(p.x, p.y, 7, k.color, .16); dot(p.x, p.y, 3, k.color, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function layout() {
+    const dpr = Math.min(devicePixelRatio || 1, 2), r = cv.getBoundingClientRect();
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = Math.min(480, W * .4);                       // beside the headline; plain hero on narrow screens
+    R = W >= 860 ? { x: W - w - 30, y: 40, w, h: Math.min(300, H - 90) } : null;
+  }
+  function schedule() {
+    later(.2, task);
+    const loop = () => { task(); later(1.9, loop); };
+    later(1.2, loop);
+    const flap = () => {
+      const m = machines[2];
+      m.online = false;
+      later(5, () => {
+        m.online = true;
+        const waiting = orbit.filter((o) => o.m === m);
+        orbit = orbit.filter((o) => o.m !== m);
+        waiting.forEach((o, i) => later(i * .4, () => go(o.m)));
+        later(10, flap);
+      });
+    };
+    later(6, flap);
+  }
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, .1); last = now;
+    if (!R) return;
+    clock += dt; tick(dt); draw();
+  }
+  const sync = () => {
+    const run = visible && !document.hidden && !still;
+    if (run && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  colors(); layout(); schedule();
+  if (still && R) { machines[0].glow = machines[1].glow = 1; machines[0].work = machines[1].work = 1; }
+  draw();
+  new ResizeObserver(() => { layout(); draw(); }).observe(cv);
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; sync(); }).observe(cv);
+  document.addEventListener("visibilitychange", sync);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { colors(); draw(); });
+})();
+</script>
+
+</body></html>
