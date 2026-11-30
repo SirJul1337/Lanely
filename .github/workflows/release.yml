@@ -1,5 +1,9 @@
-# Builds lanely for Windows, Linux and macOS when a version tag (v0.2.0 ...) is pushed, and attaches
-# the files to a GitHub release. Names match what a hub offers: lanely-<os>-<arch>[.exe].
+# A release: push a version tag (v0.2.0 ...), or publish a release with a new tag on GitHub.
+# It builds lanely for Windows, Linux and macOS, attaches the files to the GitHub release, and
+# publishes the hub and runner container images. Names match what a hub offers for download:
+# lanely-<os>-<arch>[.exe]. Nothing here runs on ordinary pushes; those only run the tests.
+#
+# "Run workflow" by hand builds the five programs without releasing them (they are kept as artifacts).
 name: release
 on:
   push:
@@ -8,17 +12,26 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --locked
+
   build:
+    needs: test
     strategy:
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc,    name: lanely-windows-x86_64.exe, file: lanely.exe }
-          - { os: ubuntu-latest,  target: x86_64-unknown-linux-musl, name: lanely-linux-x86_64,       file: lanely, zig: true }
-          - { os: ubuntu-latest,  target: aarch64-unknown-linux-musl, name: lanely-linux-aarch64,     file: lanely, zig: true }
-          - { os: macos-latest,   target: aarch64-apple-darwin,      name: lanely-macos-aarch64,      file: lanely }
-          - { os: macos-latest,   target: x86_64-apple-darwin,       name: lanely-macos-x86_64,       file: lanely }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,     name: lanely-windows-x86_64.exe, file: lanely.exe }
+          - { os: ubuntu-latest,  target: x86_64-unknown-linux-musl,  name: lanely-linux-x86_64,       file: lanely, zig: true }
+          - { os: ubuntu-latest,  target: aarch64-unknown-linux-musl, name: lanely-linux-aarch64,      file: lanely, zig: true }
+          - { os: macos-latest,   target: aarch64-apple-darwin,       name: lanely-macos-aarch64,      file: lanely }
+          - { os: macos-latest,   target: x86_64-apple-darwin,        name: lanely-macos-x86_64,       file: lanely }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,9 +41,9 @@ jobs:
           pip install ziglang==0.13.0
           cargo install cargo-zigbuild --locked
       - if: matrix.zig
-        run: cargo zigbuild --release -p lanely --target ${{ matrix.target }}
+        run: cargo zigbuild --release --locked -p lanely --target ${{ matrix.target }}
       - if: ${{ !matrix.zig }}
-        run: cargo build --release -p lanely --target ${{ matrix.target }}
+        run: cargo build --release --locked -p lanely --target ${{ matrix.target }}
       - shell: bash
         run: cp target/${{ matrix.target }}/release/${{ matrix.file }} ${{ matrix.name }}
       - uses: actions/upload-artifact@v4
@@ -46,6 +59,52 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+      - run: sha256sum lanely-* > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
-          files: lanely-*
+          files: |
+            lanely-*
+            SHA256SUMS
+          generate_release_notes: true
+
+  # ghcr.io/<owner>/lanely (the hub, carrying the five programs for Machines > Add a machine) and
+  # ghcr.io/<owner>/lanely-runner (a machine in a container), tagged with the version and "latest".
+  images:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - id: names
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: hub
+          push: true
+          tags: |
+            ghcr.io/${{ steps.names.outputs.owner }}/lanely:${{ steps.names.outputs.version }}
+            ghcr.io/${{ steps.names.outputs.owner }}/lanely:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runner
+          push: true
+          tags: |
+            ghcr.io/${{ steps.names.outputs.owner }}/lanely-runner:${{ steps.names.outputs.version }}
+            ghcr.io/${{ steps.names.outputs.owner }}/lanely-runner:latest
+          cache-from: type=gha
