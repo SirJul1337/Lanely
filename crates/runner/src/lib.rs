@@ -1,5 +1,7 @@
 //! lanely runner: dials out to the hub, owns this machine's repos, worktrees, agents, guardrails,
-//! merges and deploy hooks. The hub only sends intents (start, message, approve, accept, cancel).
+//! merges and deploy hooks. The hub sends intents (start, message, approve, accept, cancel), and with
+//! them the text of a task and the command to run on accept. A machine that hasn't turned signing on
+//! trusts its hub with those; with signing on, it only acts on what one of the owner's own devices signed.
 pub mod adapters;
 pub mod config;
 pub mod deploy;
@@ -135,7 +137,7 @@ impl Runner {
     fn save(&self, st: &TaskState) {
         let dir = self.data_dir.join("tasks");
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join(format!("{}.json", st.spec.id)), serde_json::to_string_pretty(st).unwrap());
+        let _ = config::write_private(&dir.join(format!("{}.json", st.spec.id)), &serde_json::to_string_pretty(st).unwrap());
         self.tasks.lock().unwrap().insert(st.spec.id, st.clone());
     }
 
@@ -445,9 +447,13 @@ impl Runner {
                 return (AcceptOutcome::NothingToMerge, 0, vec![], String::new());
             }
             let commits = git::commit_count(&st.project_dir, &st.base, &st.branch);
-            if st.spec.mode == Mode::Research && commits == 0 {
-                git::cleanup(&st.project_dir, &wt, &st.branch, true);
-                return (AcceptOutcome::Discarded, 0, vec![], "research closed: removed the branch and worktree".into());
+            // Research changes nothing in the project. If the agent committed anyway (the file tools are closed
+            // to it, a shell is not), the commits are left on the branch for the owner to look at, never merged.
+            if st.spec.mode == Mode::Research {
+                git::cleanup(&st.project_dir, &wt, &st.branch, commits == 0);
+                let log = if commits == 0 { "research closed: removed the branch and worktree".to_string() }
+                          else { format!("research closed: nothing was merged. The task made {commits} commit(s) it shouldn't have; they are still on {} if you want to look.", st.branch) };
+                return (AcceptOutcome::Discarded, 0, vec![], log);
             }
             let _ = git::commit_leftovers(&wt, id);
             let commits = git::commit_count(&st.project_dir, &st.base, &st.branch);
@@ -508,13 +514,25 @@ impl Runner {
                              changed_files: changed.iter().take(20).cloned().collect() }
         };
         let mut exit = None;
+        // The command comes from the project's own files when the owner set none on the board. A task that
+        // changed those files would be choosing what runs with the machine's full rights, so then nothing runs.
+        let from_files = hub_command.as_deref().map(|c| c.trim().is_empty()).unwrap_or(true);
+        let own_command = ["deploy.sh", "deploy.ps1", "docker-up.ps1", "redeploy.ps1"];
+        let rewrote = changed.iter().map(|f| f.replace('\\', "/").to_lowercase())
+            .find(|f| f == ".lanely/project.toml" || (hub_command.is_none() && own_command.contains(&f.as_str())));
+        if decision.deploy && from_files {
+            if let Some(file) = rewrote {
+                decision.deploy = false;
+                decision.reason = format!("this task changed {file}, which holds the command, so the command didn't run. Look at the change, then run it yourself");
+            }
+        }
         if decision.deploy {
             match deploy::command_for(&st.project_dir, hub_command.as_deref()) {
                 None => {
                     decision.deploy = false;
                     decision.reason = format!("{}, but no command is set for this project", decision.reason);
                 }
-                Some((prog, args, label)) => match self.policy.check_command(&format!("{prog} {}", args.join(" "))) {
+                Some((prog, args, label)) => match self.policy.check_shell(&format!("{prog} {}", args.join(" ")), &st.project_dir) {
                     Verdict::Deny(r) => {
                         decision.deploy = false;
                         decision.reason = format!("the command was blocked by the guardrails: {r}");
@@ -604,7 +622,10 @@ impl Runner {
         };
         use sha2::Digest;
         let got = hex::encode(sha2::Sha256::digest(&bytes));
-        if !sha256.is_empty() && got != sha256.to_lowercase() {
+        if sha256.trim().is_empty() {
+            return reply(false, "the hub sent an update without a checksum; nothing was changed".into());
+        }
+        if got != sha256.trim().to_lowercase() {
             return reply(false, "the download didn't match the hub's checksum; nothing was changed".into());
         }
         let exe = match std::env::current_exe() { Ok(p) => p, Err(e) => return reply(false, e.to_string()) };
@@ -767,7 +788,9 @@ impl Runner {
         }
         if let Msg::TaskAssign { task } = &msg {
             // a signed start runs once: sent again (after a restart) is fine, run again from the top is not
-            let ran = self.tasks.lock().unwrap().get(&task.id).map(|t| t.turns > 0).unwrap_or(false);
+            // No record left means the task was finished here (accepted, rejected or moved away) and then
+            // forgotten: the same signed start must not bring it back to run from the top.
+            let ran = self.tasks.lock().unwrap().get(&task.id).map(|t| t.turns > 0).unwrap_or(true);
             if ran && trust.was_used(&i) {
                 return Err((msg, "this signed task already ran here".into()));
             }

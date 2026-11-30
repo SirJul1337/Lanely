@@ -61,6 +61,11 @@ fn pending() -> &'static Mutex<HashMap<String, Pending>> {
     P.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// An account is gone: a GitHub or Google identity that was being linked to it must not land on whoever comes next.
+pub fn forget_account(acct: Acct) {
+    pending().lock().unwrap().retain(|_, p| p.link != Some(acct));
+}
+
 fn provider<'a>(h: &'a Hub, name: &str) -> anyhow::Result<&'a Provider> {
     h.cfg.auth.providers().into_iter().find(|(n, _)| *n == name).map(|(_, p)| p)
         .ok_or_else(|| UserError(format!("Sign-in with {name} isn't set up on this hub.")).into())
@@ -76,6 +81,11 @@ pub fn start(h: &Hub, name: &str, base: &str, link: Option<Acct>) -> anyhow::Res
     {
         let mut all = pending().lock().unwrap();
         all.retain(|_, v| v.expires > now());
+        // anyone can start one without signing in, so the room is limited: the oldest make way
+        while all.len() >= 5000 {
+            let Some(oldest) = all.iter().min_by(|a, b| a.1.expires.total_cmp(&b.1.expires)).map(|(k, _)| k.clone()) else { break };
+            all.remove(&oldest);
+        }
         all.insert(sha256_hex(&state), Pending { provider: name.into(), verifier, link, expires: now() + 600.0 });
     }
     let redirect = format!("{base}/auth/{name}/callback");
@@ -172,7 +182,7 @@ pub async fn callback(h: &Hub, name: &str, base: &str, code: &str, state: &str, 
                 return Err(err("Too many new accounts from this address. Try again in an hour."));
             }
             crate::passkey::bump(format!("signup:{ip}"), 3600.0);
-            let acct = h.create_account(&display)?;
+            let acct = h.signup_account(&display)?;
             h.store.with(|db| db.execute("INSERT INTO identities(provider, subject, account_id, name, created, last_used) VALUES(?,?,?,?,?,?)",
                                          params![name, subject, acct, display, now(), now()]))?;
             Ok(Done { account: acct, session: Some(h.new_session(acct, &label_dev)?), code: None })

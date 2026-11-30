@@ -135,11 +135,16 @@ pub fn token_path(dir: &Path) -> PathBuf {
 }
 
 pub fn write_private(path: &Path, content: &str) -> anyhow::Result<()> {
-    std::fs::write(path, content)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // made for the owner only (not made readable first and closed afterwards)
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+        f.write_all(content.as_bytes())?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     }
+    #[cfg(not(unix))]
+    std::fs::write(path, content)?;
     Ok(())
 }

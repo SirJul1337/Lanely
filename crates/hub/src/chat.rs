@@ -69,7 +69,7 @@ async fn send_discord(url: &str, text: &str) -> Result<(), String> {
     }
     let text: String = text.chars().take(1900).collect();
     // allowed_mentions: a task title can't ping @everyone
-    let r = http().post(url).json(&json!({"content": text, "allowed_mentions": {"parse": []}})).send().await.map_err(|e| e.to_string())?;
+    let r = http().post(url).json(&json!({"content": text, "allowed_mentions": {"parse": []}})).send().await.map_err(|e| e.without_url().to_string())?;
     match r.status().as_u16() {
         200..=299 => Ok(()),
         401 | 403 | 404 => Err("Discord says this webhook no longer exists".into()),

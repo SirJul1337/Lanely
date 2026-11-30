@@ -91,8 +91,21 @@ fn new_ceremony(kind: Kind, site: Site) -> (String, Vec<u8>) {
     let challenge: Vec<u8> = (0..32).map(|_| rand::random::<u8>()).collect();
     let mut p = pending().lock().unwrap();
     p.retain(|_, v| v.expires > now());
+    // Anyone can start one without signing in, so the room is limited: the oldest make way.
+    while p.len() >= MAX_OPEN {
+        let Some(oldest) = p.iter().min_by(|a, b| a.1.expires.total_cmp(&b.1.expires)).map(|(k, _)| k.clone()) else { break };
+        p.remove(&oldest);
+    }
     p.insert(id.clone(), Pending { challenge: challenge.clone(), kind, site, expires: now() + TTL });
     (id, challenge)
+}
+
+/// How many sign-ins may be half way through at once, on the whole hub.
+const MAX_OPEN: usize = 5000;
+
+/// An account is gone: a passkey that was being added to it must not land on whoever comes next.
+pub fn forget_account(acct: Acct) {
+    pending().lock().unwrap().retain(|_, p| !matches!(p.kind, Kind::Register { acct: Some(a), .. } if a == acct));
 }
 
 fn take(id: &str) -> anyhow::Result<Pending> {
@@ -115,7 +128,9 @@ pub fn register_start(h: &Hub, site: Site, attach_to: Option<Acct>, name: &str, 
             if name.is_empty() {
                 return user_err("Type a name for your account.");
             }
-            if count(&format!("signup:{ip}")) >= 5 {
+            // counted when it starts as well as when it finishes: starting many at once and then
+            // finishing them all would otherwise go straight past the limit
+            if count(&format!("signup:{ip}")) >= 5 || bump(format!("signup-start:{ip}"), 3600.0) > 15 {
                 return user_err("Too many new accounts from this address. Try again in an hour.");
             }
             (None, name.clone())
@@ -238,11 +253,10 @@ pub fn register_finish(h: &Hub, id: &str, cred: &Value, device: &str, ip: &str) 
     let account = match acct {
         Some(a) => a,
         None => {
-            if !h.signup_open() {
-                return user_err(crate::waitlist::refusal(h));
+            if bump(format!("signup:{ip}"), 3600.0) > 5 {
+                return user_err("Too many new accounts from this address. Try again in an hour.");
             }
-            bump(format!("signup:{ip}"), 3600.0);
-            h.create_account(&name)?
+            h.signup_account(&name)?
         }
     };
     let label = if device.is_empty() { "Passkey".to_string() } else { device.chars().take(60).collect() };
